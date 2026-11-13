@@ -106,4 +106,16 @@ class WordLexiconTest {
         assertFalse(malay.complete("karen", 20).contains("karena"))
         assertFalse(malay.complete("katnis", 20).contains("katniss"))
     }
+
+    @Test fun `danish å æ ø and digraphs aa ae oe match and proper nouns stay capitalized`() {
+        val danish = words("da")
+        assertTrue("år" in danish.complete("aar", 5))
+        assertTrue("år" in danish.complete("ar", 5))
+        assertEquals("være", danish.complete("vaere", 5).first())
+        assertEquals("København", danish.complete("kobenhavn", 5).first())
+        assertEquals("København", danish.complete("koebenhavn", 5).first())
+        assertEquals("Danmark", danish.complete("danmark", 5).first())
+        assertTrue("spørgsmål" in danish.complete("sporgsmal", 5))
+        assertTrue("spørgsmål" in danish.complete("spoergsmaal", 5))
+    }
 }

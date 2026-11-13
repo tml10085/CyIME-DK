@@ -60,6 +60,6 @@ data class TypingStatsCombo(val id: String, val label: String) {
 
         /** 拉丁字母语言的字数其实是字母数，写「字母」；其他写「字」。 */
         fun countUnit(id: String): String =
-            if (id.startsWith("kb/en/") || id.startsWith("kb/es/") || id == "hw/en" || id == "hw/es") "字母" else "字"
+            if (id.startsWith("kb/en/") || id.startsWith("kb/da/") || id.startsWith("kb/es/") || id == "hw/en" || id == "hw/da" || id == "hw/es") "字母" else "字"
     }
 }
