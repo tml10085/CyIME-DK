@@ -964,6 +964,8 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
 
     /** 正在候选栏里的英文下一词（#101）；选词时据此认出是它，选了或换了内容就作废。只在主线程读写。 */
     private var englishNextWordList: List<String>? = null
+    /** DK：丹麦语等字母语言的下一词列表（[triggerLetterNextWordAssociations] 给出），选它时补前导空格。 */
+    private var letterNextWordList: List<String>? = null
 
     /**
      * #101 英文下一词（默认关）：英文打完 [word] 后光标前是「词 + 空格」时，候选栏给出常跟在后面的词。
@@ -2262,6 +2264,7 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
                     needsUIUpdate = true
                 }
                 "enter" -> {
+                    service.predictionManager.clearLetterWordContext()
                     service.calculatorEngine.clear()
                     val japaneseResult = service.rimeEngine.processJapaneseEnterIfComposing()
                     if (japaneseResult != null) {
@@ -2359,11 +2362,13 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
                                 if (capitalize) service.editorConnection() else null) { service.commitText(" ") }
                             service.candidateState.value = service.candidateState.value.copy(
                                 pendingEnglishText = "",
+                                glidedWord = "",
                                 associationCandidates = emptyList()
                             )
                             word
                         }
                         if (hardwareEvent == null) requestEnglishNextWords(committedWord)
+                        if (hardwareEvent == null) triggerLetterNextWordAssociations(committedWord)
                     } else if (candState.isComposing) {
                         if (candState.candidates.isNotEmpty()) {
                             val index = candState.spaceCandidateIndex(state.inputProfile)
@@ -2402,7 +2407,7 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
                                 needsUIUpdate = true
                             }
                         }
-                    } else if (!state.isAsciiMode &&
+                    } else if (!state.isAsciiMode && !state.inputProfile.typesLettersDirectly &&
                         hardwareEvent == null && SettingsPreferences.isSpaceCommitAssociationEnabled(service) &&
                         candState.associationCandidates.isNotEmpty() && !candState.isDeletionRecovery &&
                         // 打数字给的短语只能点选：数字后面按空格还是空格。
@@ -2413,10 +2418,18 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
                         // 空格和点选走同一提交：单次联想只限制这一次，不能留标志误吞下一次输入的联想。
                         withEditor { selectAssociation(0) }
                     } else {
+                        // DK：丹麦语等字母语言的下一词列表按空格后留着（英文下一词走上游自己的流程）。
+                        val keepLetterNextWords = letterNextWordList != null && letterNextWordList == candState.associationCandidates &&
+                            candState.pendingEnglishText.isEmpty()
                         withEditor {
                             service.commitText(service.textCommit.keyboardLiteral(" "))
                             if (manualSpacePick != null && selectedEnglishCompletion.onSpaceCommitted(manualSpacePick))
                                 requestEnglishNextWords(manualSpacePick.word, manualSpacePick)
+                            if (keepLetterNextWords) {
+                                service.candidateState.value = service.candidateState.value.copy(
+                                    associationCandidates = candState.associationCandidates
+                                )
+                            }
                         }
                     }
                 }
@@ -2437,6 +2450,7 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
                 "mode_change" -> {
                 }
                 "ime_switch" -> {
+                    service.predictionManager.clearLetterWordContext()
                     // Preserve the existing immediate ASCII preview for the default behavior.
                     // A configured cycle/pair may select another native language and cannot invert ASCII.
                     val switchOptions = com.kingzcheung.xime.settings.LanguageSwitchPreferences.forRequest(
@@ -2480,6 +2494,7 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
                     // Number/CommonSymbol 内部切换由 KeyboardView 的 key handler 处理
                 }
                 "emoji" -> {
+                    service.predictionManager.clearLetterWordContext()
                     withEditor {
                         service.commitText("😊")
                     }
@@ -2495,6 +2510,7 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
                         calculatorEngine = service.calculatorEngine,
                     )
                     if (routeResult is com.kingzcheung.xime.calculator.CalculatorRouteResult.Handled) {
+                        service.predictionManager.clearLetterWordContext()
                         // 给着邮箱后缀时接着打的数字、点、减号是后缀的一部分（数字键盘以前不给后缀：@ 走这里直接上屏）。
                         // 这时候选栏已经在上面清掉了，按按键前记下的算。
                         val emailDomain = emailSuffixesShown
@@ -2562,7 +2578,8 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
                     // 英文模式（isAsciiMode）下非字母键（QWERTY 上滑的数字/符号、数字/符号面板）
                     // 直接上屏，不进入 Rime 引擎与 pendingEnglish 累积（上滑字符即输即上）。
                     if ((state.isAsciiMode || pendingEnglish.isNotEmpty()) && !key.matches(Regex("[a-zA-Z]"))) {
-                        val finalKey = key
+                        service.predictionManager.clearLetterWordContext()
+                        val finalKey = if (isShifted && key.length == 1 && key[0].isLetter()) key.uppercase() else key
                         withEditor {
                             // 直接上屏模式：pendingEnglish 对应字符已逐字落盘，只提交增量键值。
                             service.commitText(finalKey)
@@ -3084,6 +3101,48 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
         return true
     }
 
+    private fun triggerLetterNextWordAssociations(completedWord: String) {
+        val cleaned = completedWord.trim()
+        if (cleaned.isEmpty() || service.isSecretEditor() || usesDirectFieldInput) {
+            service.predictionManager.clearLetterWordContext()
+            return
+        }
+        val state = service.uiState.value
+        // 英文（中文方案的英文模式、英文直接输入）用上游的英文下一词（[requestEnglishNextWords]），这里只管丹麦语等字母语言。
+        if (state.isAsciiMode || !state.inputProfile.typesLettersDirectly ||
+            com.kingzcheung.xime.settings.LetterLanguage.of(state.inputProfile.language) == null) {
+            service.predictionManager.clearLetterWordContext()
+            return
+        }
+        val previous = service.predictionManager.lastCompletedLetterWord
+        if (previous.isNotEmpty()) {
+            service.predictionManager.recordLetterWordPair(previous, cleaned)
+        }
+        service.predictionManager.lastCompletedLetterWord = cleaned
+        val owner = runCatching { InputCommandOwner.requireOwner() }.getOrNull()
+        val context = owner?.context() ?: kotlin.coroutines.EmptyCoroutineContext
+        service.serviceScope.launch(context) {
+            val nextWords = service.predictionManager.getNextWordAssociations(cleaned)
+            if (owner != null) {
+                withEditor {
+                    val current = service.candidateState.value
+                    if (current.pendingEnglishText.isEmpty() && !current.isComposing &&
+                        service.uiState.value.let { it.isAsciiMode || it.inputProfile.typesLettersDirectly }) {
+                        letterNextWordList = nextWords
+                        service.candidateState.value = current.copy(associationCandidates = nextWords)
+                    }
+                }
+            } else {
+                val current = service.candidateState.value
+                if (current.pendingEnglishText.isEmpty() && !current.isComposing &&
+                    service.uiState.value.let { it.isAsciiMode || it.inputProfile.typesLettersDirectly }) {
+                    letterNextWordList = nextWords
+                    service.candidateState.value = current.copy(associationCandidates = nextWords)
+                }
+            }
+        }
+    }
+
     /** Main-thread commit shared by touch and physical keys; rejection retains the selection. */
     internal fun selectAssociation(index: Int): Boolean {
         selectedEnglishCompletion.clear()
@@ -3106,8 +3165,11 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
         // 英文下一词（#101）：和补全词一样跟「选词后自动加空格」。
         val nextWordPick = englishNextWordList != null && englishNextWordList == state.associationCandidates
         englishNextWordList = null
+        // DK：丹麦语等字母语言的下一词（[triggerLetterNextWordAssociations]）。
+        val letterNextPick = letterNextWordList != null && letterNextWordList == state.associationCandidates
+        letterNextWordList = null
         // 英文选词后自动加空格（默认关）：只跟在英文补全词后面，中文联想、邮箱后缀不加。
-        val autoSpace = (state.pendingEnglishText.isNotEmpty() || nextWordPick) && !emailSuffix &&
+        val autoSpace = (state.pendingEnglishText.isNotEmpty() || nextWordPick || letterNextPick) && !emailSuffix &&
             service.uiState.value.let { (it.isAsciiMode || it.inputProfile.typesLettersDirectly) && !it.inputTarget.isInternal } &&
             SettingsPreferences.getPrefsPublic(service).getBoolean(EnglishAutoSpace.PREF_KEY, false)
         val picked = associationWordAt(state, index)
@@ -3120,7 +3182,10 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
             SelectedEnglishCompletion.caret(service.currentInputConnection) else null
         val accepted = commitAssociationSelection(state, index,
             commit = { text ->
-                service.commitTextAndPredict(if (nextWordPick && autoSpace) "$text " else text, isPaste = false,
+                // 字母语言下一词紧跟在刚选的词后面给出：光标前还是字母时先补一个空格。
+                val lead = if (letterNextPick && runCatching { service.currentInputConnection?.getTextBeforeCursor(1, 0)
+                        ?.firstOrNull()?.isLetterOrDigit() }.getOrNull() == true) " " else ""
+                service.commitTextAndPredict(lead + if ((nextWordPick || letterNextPick) && autoSpace) "$text " else text, isPaste = false,
                     allowPrediction = !state.isDeletionRecovery && !emailSuffix && !SettingsPreferences.isSingleAssociationMode(service),
                     chained = true).accepted
             },
@@ -3128,7 +3193,7 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
                 if (service.uiState.value.inputTarget.isInternal) service.replaceBeforeCursor(prefix, completion)
                 else service.currentInputConnection?.commitEnglishCompletion(prefix, completion) == true
             },
-            suffix = if (autoSpace) " " else "")
+            suffix = if (state.pendingEnglishText.isNotEmpty() && autoSpace) " " else "")
         if (!accepted) return false
         if (!state.isDeletionRecovery) associationWordAt(state, index)?.let(com.kingzcheung.xime.stats.TypingStats::onAssociationPicked)
         if (autoSpace) associationWordAt(state, index)?.let(englishAutoSpace::arm)
@@ -3142,6 +3207,9 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
         publishHardwareCandidateSelection()
         // 自动加了空格：光标前已是「词 + 空格」，直接出下一批（补全词也一样）。
         if (autoSpace && picked != null && EnglishNextWords.key(picked) != null) requestEnglishNextWords(picked)
+        // DK：丹麦语等字母语言选词后接着给下一词（英文不走这里，见 [triggerLetterNextWordAssociations]）。
+        if (!emailSuffix && picked != null && !state.isDeletionRecovery && !SettingsPreferences.isSingleAssociationMode(service))
+            triggerLetterNextWordAssociations(picked)
         return true
     }
 
@@ -3313,6 +3381,7 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
         val layoutState = service.keyboardViewModel.keyboardState.value
         if ((layoutState is KeyboardLayoutState.Number || layoutState is KeyboardLayoutState.Symbol) &&
             target == DeletionTarget.DOCUMENT) {
+            service.predictionManager.clearLetterWordContext()
             withEditor {
                 if (owner != service.uiState.value.inputSessionId) return@withEditor
                 dismissDeletionRecovery()
@@ -3348,6 +3417,7 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
                     }
                     if (next != null) requestEnglishCompletions(next)
                 } else {
+                    service.predictionManager.clearLetterWordContext()
                     withEditor {
                         if (owner != service.uiState.value.inputSessionId) return@withEditor
                         englishCompletionSequence.incrementAndGet()
@@ -3417,6 +3487,7 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
 
             // 4. 无候选也无编码：直接回删已上屏文本
             else -> {
+                service.predictionManager.clearLetterWordContext()
                 service.predictionManager.deleteLastChar()
 
                 // 一次编辑器操作内完成删除和发布。撤销学习可能阻塞，不能等它结束后再回写旧候选。
@@ -3783,6 +3854,7 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
      */
     private suspend fun clearInputStateForKeys(keepInlineText: Boolean = false) {
         service.predictionManager.invalidatePendingPredictions()
+        service.predictionManager.clearLetterWordContext()
         service.calculatorEngine.clear()
         updateCalculatorCandidates()
         service.t9PartialSegments.clear()
