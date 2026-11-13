@@ -2407,7 +2407,7 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
                                 needsUIUpdate = true
                             }
                         }
-                    } else if (!state.isAsciiMode && !state.inputProfile.typesLettersDirectly &&
+                    } else if (!state.isAsciiMode && !state.inputProfile.typesLettersDirectly && !showsLetterNextWords(state) &&
                         hardwareEvent == null && SettingsPreferences.isSpaceCommitAssociationEnabled(service) &&
                         candState.associationCandidates.isNotEmpty() && !candState.isDeletionRecovery &&
                         // 打数字给的短语只能点选：数字后面按空格还是空格。
@@ -3108,10 +3108,7 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
             service.predictionManager.clearLetterWordContext()
             return
         }
-        val state = service.uiState.value
-        // 英文（中文方案的英文模式、英文直接输入）用上游的英文下一词（[requestEnglishNextWords]），这里只管丹麦语等字母语言。
-        if (state.isAsciiMode || !state.inputProfile.typesLettersDirectly ||
-            com.kingzcheung.xime.settings.LetterLanguage.of(state.inputProfile.language) == null) {
+        if (!showsLetterNextWords(service.uiState.value)) {
             service.predictionManager.clearLetterWordContext()
             return
         }
@@ -3128,10 +3125,18 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
         }
     }
 
+    /**
+     * DK 自己给下一词联想的状态：丹麦语等字母语言直接输入，以及英文单词方案（选词上屏之后）。
+     * 英文直接输入和中文方案的英文模式用上游的英文下一词（[requestEnglishNextWords]），这里不管。
+     */
+    private fun showsLetterNextWords(ui: InputUIState): Boolean =
+        !ui.isAsciiMode && (typesEnglishWords(ui.inputProfile, ui.isAsciiMode) || ui.inputProfile.typesLettersDirectly &&
+            com.kingzcheung.xime.settings.LetterLanguage.of(ui.inputProfile.language) != null)
+
     private fun showLetterNextWords(nextWords: List<String>) {
         val current = service.candidateState.value
         if (nextWords.isEmpty() || current.pendingEnglishText.isNotEmpty() || current.isComposing ||
-            !service.uiState.value.let { it.isAsciiMode || it.inputProfile.typesLettersDirectly }) return
+            !showsLetterNextWords(service.uiState.value)) return
         keepLetterNextWordContext()
         letterNextWordList = nextWords
         service.candidateState.value = current.copy(associationCandidates = nextWords)
@@ -3799,6 +3804,12 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
                     service.uiState.value = service.uiState.value.copy(
                         t9RightCandidateSelectedCount = 0, t9SelectedCandidatePinyin = ""
                     )
+                }
+                // 英文单词方案选词上屏后，和英文直接输入按空格结束一个词一样给下一词联想。
+                val ui = service.uiState.value
+                if (!it.t9 && !it.isPrivate && typesEnglishWords(ui.inputProfile, ui.isAsciiMode) &&
+                    !SettingsPreferences.isSingleAssociationMode(service)) {
+                    triggerLetterNextWordAssociations(it.text)
                 }
             },
         )
