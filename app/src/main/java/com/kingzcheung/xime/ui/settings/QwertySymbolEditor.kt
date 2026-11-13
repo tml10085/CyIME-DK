@@ -55,7 +55,8 @@ private class SymbolEditorData(
 )
 
 /** 读配置文件和已保存的改动，在后台线程调用。符号按键盘实际生效的读，包括自己写的 YAML。 */
-private fun readSymbolEditor(context: android.content.Context, english: Boolean, merged: String?, variant: CornerVariant): SymbolEditorData {
+private fun readSymbolEditor(context: android.content.Context, english: Boolean, merged: String?, variant: CornerVariant,
+    danish: Boolean = false): SymbolEditorData {
     KeysConfigHelper.loadConfig(context)
     val layouts = runCatching { CustomKeyboardLayouts.load(context).filter(CustomLayoutSymbols::editable) }.getOrDefault(emptyList())
     val custom = layouts.firstOrNull { it.id == merged }
@@ -71,7 +72,8 @@ private fun readSymbolEditor(context: android.content.Context, english: Boolean,
         follows = if (merged == null) QwertySwipeSymbols.loadFollows(context, english, variant) else emptyMap(),
         versions = QwertySwipeSymbols.versions(context, english),
         boardKeys = if (merged == FOURTEEN) FourteenKeySymbols.keys
-            else custom?.let(CustomLayoutSymbols::keys) ?: QwertySwipeSymbols.keys.map(Char::toString))
+            else custom?.let(CustomLayoutSymbols::keys)
+            ?: (QwertySwipeSymbols.keys.map(Char::toString) + if (danish) QwertySwipeSymbols.extraKeys else emptyList()))
 }
 
 /**
@@ -90,6 +92,9 @@ internal fun QwertySymbolEditor(onBack: () -> Unit, initialTarget: String? = nul
     val reverseSwipe = inputSettings.reverseSymbolSwipe
     val scope = rememberCoroutineScope()
     var english by rememberSaveable { mutableStateOf(false) }
+    // DK「丹麦语29键」页：改的是英文那一套（a–z 与英文26键共用），另加 å æ ø 三个键。为 true 时 english 一定是 true。
+    var danish by rememberSaveable { mutableStateOf(false) }
+    val danishAvailable = com.kingzcheung.xime.settings.InputLanguage.DANISH in com.kingzcheung.xime.settings.InputLanguage.supported
     // 合并键布局按键编辑：内置 14 键（FourteenKeySymbols）或某个自建双字母布局（CustomLayoutSymbols，存布局 id）；
     // null 是 26 键。不为 null 时 english 一定是 false。
     var merged by rememberSaveable { mutableStateOf<String?>(null) }
@@ -143,11 +148,11 @@ internal fun QwertySymbolEditor(onBack: () -> Unit, initialTarget: String? = nul
     var sideReset by remember { mutableStateOf<(() -> Unit)?>(null) }
     fun back() { if (!busy) onBack() }
     BackHandler { back() }
-    LaunchedEffect(english, merged, variant, reload) {
+    LaunchedEffect(english, danish, merged, variant, reload) {
         loaded = false
         // 一次读完再一起更新：原来分三段在后台和界面之间来回切，页面要多刷新两次，中途还有「换了键盘、符号还是上一套」的样子。
         // 读取失败时页面会一直灰着，而且没有任何提示（#1190 的测试就停在这里）：写明原因，再读一次。
-        suspend fun read() = withContext(Dispatchers.IO) { readSymbolEditor(context, english, merged, variant) }
+        suspend fun read() = withContext(Dispatchers.IO) { readSymbolEditor(context, english, merged, variant, danish) }
         val read = try { read() } catch (e: Exception) {
             android.util.Log.w("SymbolEditor", "读取失败，再读一次：$variant", e)
             currentCoroutineContext().ensureActive()   // 换了页或换了一套：新的读取会接手
@@ -166,9 +171,9 @@ internal fun QwertySymbolEditor(onBack: () -> Unit, initialTarget: String? = nul
         loaded = true
         android.util.Log.i("SymbolEditor", "读完：$variant")
     }
-    fun changeTab(nextEnglish: Boolean, nextSide: String?, nextMerged: String? = null) {
-        if (nextEnglish == english && nextSide == sideTarget && nextMerged == merged) return
-        english = nextEnglish; merged = nextMerged; sideTarget = nextSide; message = ""; editing = null
+    fun changeTab(nextEnglish: Boolean, nextSide: String?, nextMerged: String? = null, nextDanish: Boolean = false) {
+        if (nextEnglish == english && nextSide == sideTarget && nextMerged == merged && nextDanish == danish) return
+        english = nextEnglish; danish = nextDanish; merged = nextMerged; sideTarget = nextSide; message = ""; editing = null
     }
     // 改完一个键（或载入一个版本）立刻写入，键盘上马上生效；只存和原来不同的位置，其余仍跟预设走。
     fun persist(next: Map<String, String>, nextSwipes: Map<String, String>, done: String = "",
@@ -226,9 +231,10 @@ internal fun QwertySymbolEditor(onBack: () -> Unit, initialTarget: String? = nul
     val sideTargets = SideSymbolTarget.entries.filter { sideSymbolPage(it) == it }
     val side = SideSymbolTarget.entries.firstOrNull { it.key == sideTarget }?.let(::sideSymbolPage)
     // 布局版本存的是 26 键 52 个位置，中文26键、英文26键各存各的（11-09 用户：英文布局没设计完没法存）。
-    val versionsAvailable = side == null && merged == null
+    // 版本只存 26 键的 52 格，不含 å æ ø：丹麦语页不出版本（a–z 在「英文26键」页存版本）。
+    val versionsAvailable = side == null && merged == null && !danish
     val tabName = side?.let(::sideSymbolPageLabel) ?: customLayout?.name ?: if (fourteen) "中文14键"
-        else "${if (english) "英文26键" else "中文26键"}（${variant.label}）"
+        else "${if (danish) "丹麦语29键" else if (english) "英文26键" else "中文26键"}（${variant.label}）"
     KeyboardSettingsScaffold(KEY_EDITOR_TITLE, ::back, preview = true, actions = {
         Box {
             IconButton(onClick = { menu = true }, enabled = !busy, modifier = Modifier.testTag("symbol-menu")) {
@@ -267,13 +273,18 @@ internal fun QwertySymbolEditor(onBack: () -> Unit, initialTarget: String? = nul
     Column(modifier.settingsVerticalScroll().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
     val sideIndex = sideTargets.indexOf(side)
     val customIndex = customLayouts.indexOfFirst { it.id == merged }
-    PrimaryScrollableTabRow(selectedTabIndex = if (sideIndex >= 0) 3 + customLayouts.size + sideIndex
-        else if (customIndex >= 0) 3 + customIndex else if (fourteen) 2 else if (english) 1 else 0,
+    // 「丹麦语29键」排在「英文26键」后面；精简包没有丹麦语时不出这一页，后面的页序号不加 1。
+    val danishTabs = if (danishAvailable) 1 else 0
+    PrimaryScrollableTabRow(selectedTabIndex = if (sideIndex >= 0) 3 + danishTabs + customLayouts.size + sideIndex
+        else if (customIndex >= 0) 3 + danishTabs + customIndex else if (fourteen) 2 + danishTabs
+        else if (danish) 2 else if (english) 1 else 0,
         edgePadding = 0.dp) {
         Tab(selected = sideTarget == null && !english && merged == null, onClick = { changeTab(false, null) }, enabled = !busy,
             text = { Text("中文26键") })
-        Tab(selected = sideTarget == null && english, onClick = { changeTab(true, null) }, enabled = !busy,
+        Tab(selected = sideTarget == null && english && !danish, onClick = { changeTab(true, null) }, enabled = !busy,
             text = { Text("英文26键") })
+        if (danishAvailable) Tab(selected = sideTarget == null && danish, onClick = { changeTab(true, null, nextDanish = true) },
+            enabled = !busy, text = { Text("丹麦语29键") }, modifier = Modifier.testTag("symbol-target:danish"))
         Tab(selected = sideTarget == null && fourteen, onClick = { changeTab(false, null, FOURTEEN) }, enabled = !busy,
             text = { Text("中文14键") }, modifier = Modifier.testTag("symbol-target:k14"))
         // 自建的双字母布局各有一页，标签用布局自己的名字；没有合并键的自建布局按 26 键位置，在「中文26键」里改。
@@ -282,7 +293,7 @@ internal fun QwertySymbolEditor(onBack: () -> Unit, initialTarget: String? = nul
                 text = { Text(layout.name) }, modifier = Modifier.testTag("symbol-target:${layout.id}"))
         }
         sideTargets.forEach { target ->
-            Tab(selected = side == target, onClick = { changeTab(english, target.key, merged) }, enabled = !busy,
+            Tab(selected = side == target, onClick = { changeTab(english, target.key, merged, danish) }, enabled = !busy,
                 text = { Text(sideSymbolPageLabel(target)) }, modifier = Modifier.testTag("symbol-target:${target.key}"))
         }
     }
@@ -300,6 +311,7 @@ internal fun QwertySymbolEditor(onBack: () -> Unit, initialTarget: String? = nul
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
             line("右上角的符号${topGesture}输入，左下角的${bottomGesture}输入。点一个键改它。")
             line("强调色的是设成了动作，比如撤销、复制、展开候选。")
+            if (danish) line("A–Z 和「英文26键」共用，这里改了英文键盘也会变；Å Æ Ø 只在丹麦语键盘上。")
             if (merged == null) {
                 line("浅色角标在键盘上隐藏，仍可输入对应符号。")
                 if (!english) line("带下划线的跟随全角半角。")
@@ -307,7 +319,7 @@ internal fun QwertySymbolEditor(onBack: () -> Unit, initialTarget: String? = nul
         }
         val boardRows = if (fourteen) FourteenKeySymbols.rows
             else customLayout?.let(CustomLayoutSymbols::rows)
-            ?: QwertySwipeSymbols.rows.map { row -> row.map(Char::toString) }
+            ?: (if (danish) QwertySwipeSymbols.danishRows else QwertySwipeSymbols.rows).map { row -> row.map(Char::toString) }
         LetterSymbolBoardPreview(
             boardRows = boardRows,
             custom = customLayout != null,
@@ -351,7 +363,8 @@ internal fun QwertySymbolEditor(onBack: () -> Unit, initialTarget: String? = nul
     }
     editing?.takeIf { side == null && loaded }?.let { key ->
         KeySymbolDialog(key, tabName, values["up.$key"].orEmpty(), values["down.$key"].orEmpty(),
-            swipes,
+            // å æ ø 没有滑动动作（键盘上只给 26 个字母键绑动作），只改符号。
+            swipes.takeIf { key !in QwertySwipeSymbols.extraKeys },
             allowHorizontalFree = merged == null,
             // 滑行开着时字母键的滑动给了滑行，键自己的滑动动作不起作用（见 detectExclusiveKeyGestures 的 reserveDragForGlide）。
             glideOwnsSwipes = merged == null && (activeForBoard.glideTyping || activeForBoard.chineseGlideTyping) &&
@@ -413,7 +426,7 @@ internal fun QwertySymbolEditor(onBack: () -> Unit, initialTarget: String? = nul
             dismissButton = { TextButton(onClick = { copying = false }) { Text("取消") } })
     }
     if (confirmReset) AlertDialog(onDismissRequest = { confirmReset = false },
-        title = { Text("「$tabName」恢复默认？") },
+        title = { Text(if (danish) "「丹麦语29键」和「英文26键」一起恢复默认？" else "「$tabName」恢复默认？") },
         confirmButton = { TextButton(onClick = {
             confirmReset = false
             if (side != null) sideReset?.invoke() else resetLetters()

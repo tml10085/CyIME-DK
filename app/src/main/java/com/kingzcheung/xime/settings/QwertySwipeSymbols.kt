@@ -10,6 +10,14 @@ import android.content.Context
 internal object QwertySwipeSymbols {
     val rows = listOf("qwertyuiop", "asdfghjkl", "zxcvbnm")
     val keys = rows.joinToString("")
+    /**
+     * 丹麦语 29 键（和 xime.yaml 的 qwerty_danish 同排列）：a–z 和英文26键共用角标，
+     * 26 格之外的 å æ ø 没有可沿用的位置，角标单独存在英文那一套里，默认空着（「按键符号」的「丹麦语29键」页改）。
+     */
+    val danishRows = listOf("qwertyuiopå", "asdfghjklæø", "zxcvbnm")
+    val extraKeys = listOf("å", "æ", "ø")
+    /** 存得下角标的键：中文只有 26 键，英文另带 [extraKeys]。 */
+    private fun storedKeys(english: Boolean) = keys.map(Char::toString) + if (english) extraKeys else emptyList()
     private fun preset(vararg values: String) = keys.map(Char::toString).zip(values.toList()).toMap()
     // 用户 11-10 定：用他手机上存的「new」这一套作中文默认。
     val up = preset(
@@ -303,8 +311,7 @@ internal object QwertySwipeSymbols {
         val prefs = SettingsPreferences.getPrefsPublic(context)
         val prefix = prefix(english, variant)
         return buildMap {
-            // buildMap has its own empty `keys`; qualify the fixed alphabet explicitly.
-            for (key in QwertySwipeSymbols.keys) for (direction in listOf("up", "down")) {
+            for (key in storedKeys(english)) for (direction in listOf("up", "down")) {
                 val id = "$direction.$key"
                 if (prefs.contains(prefix + id)) put(id, prefs.getString(prefix + id, "").orEmpty())
             }
@@ -316,7 +323,7 @@ internal object QwertySwipeSymbols {
         variant: CornerVariant = CornerVariant.BOTH, follows: Map<String, Boolean>? = null) {
         val edit = SettingsPreferences.getPrefsPublic(context).edit()
         val prefix = prefix(english, variant)
-        for (key in keys) for (direction in listOf("up", "down")) {
+        for (key in storedKeys(english)) for (direction in listOf("up", "down")) {
             val id = "$direction.$key"
             val value = values[id]
             if (value == null) edit.remove(prefix + id) else edit.putString(prefix + id, value)
@@ -337,7 +344,8 @@ internal object QwertySwipeSymbols {
         custom: KeyGestureConfig?, english: Boolean = false, numberRow: Boolean = false,
         variant: CornerVariant = if (numberRow) CornerVariant.NR_BOTH else CornerVariant.BOTH,
         follows: Set<String> = emptySet(), fullWidth: Boolean? = null): KeyGestureConfig? {
-        if (key !in up) return original
+        // å æ ø 只在英文那一套里有角标（预设为空）；其余 26 格之外的键（ñ、й…）照旧只用键盘配置。
+        if (key !in up && !(english && key in extraKeys)) return original
         fun gesture(direction: String, preset: String, configured: GestureDef?): GestureDef {
             val override = overrides["$direction.$key"]
             if (override == null && configured != null) return configured
@@ -349,8 +357,8 @@ internal object QwertySwipeSymbols {
                     else com.kingzcheung.xime.keyboard.GestureAction.COMMIT)
         }
         return (original ?: KeyGestureConfig()).copy(
-            swipeUp = gesture("up", up(english, variant).getValue(key), custom?.swipeUp),
-            swipeDown = gesture("down", down(english, variant).getValue(key), custom?.swipeDown))
+            swipeUp = gesture("up", up(english, variant)[key].orEmpty(), custom?.swipeUp ?: original?.swipeUp.takeIf { key in extraKeys }),
+            swipeDown = gesture("down", down(english, variant)[key].orEmpty(), custom?.swipeDown ?: original?.swipeDown.takeIf { key in extraKeys }))
     }
 }
 
