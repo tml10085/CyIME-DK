@@ -1,4 +1,4 @@
-"""Build a completion word list for a letter-by-letter language (es, de, fr, it, ru, vi, ms).
+"""Build a completion word list for a letter-by-letter language (es, de, fr, it, ru, vi, ms, da).
 
 Frequencies come from FrequencyWords (OpenSubtitles 2018, pinned commit). Subtitles carry names,
 English and typos, so only words the LibreOffice spelling dictionary accepts are kept;
@@ -48,6 +48,7 @@ LETTERS = {
     "vi": "a-zàáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđ",
     "ms": "a-z",
     "ko": "가-힣",
+    "da": "a-zåæøéäöüáóú",
 }
 # Single letters that are words; the rest are subtitle noise.
 SINGLE = {
@@ -59,6 +60,7 @@ SINGLE = {
     "ru": {"и", "в", "с", "к", "у", "о", "а", "я"},
     "vi": {"à", "á", "ạ", "ả", "ở", "ừ", "ư", "ơ", "ô", "ồ", "ê", "ề", "ạ", "ý", "ấy"},
     "ms": set(),
+    "da": {"i", "å", "ø"},
 }
 # Korean: one syllable is a whole word (난, 왜, 좀), never a stray letter, so every single syllable is kept.
 SINGLE_ANY = {"ko"}
