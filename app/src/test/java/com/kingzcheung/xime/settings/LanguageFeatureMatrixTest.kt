@@ -177,6 +177,16 @@ class LanguageFeatureMatrixTest {
         }
     }
 
+    /** DK：表上说有下一词的其他语言（丹麦语）直接上屏时也走下一词，且双词表查得到常用词。 */
+    @Test fun nextWordRouteCoversOtherLettersLanguages() {
+        for (row in rows.filter { it.language != InputLanguage.ENGLISH && it.route == CandidateRoute.DIRECT &&
+                LanguageFeatures.decide(LanguageFeature.NEXT_WORD, it).supported }) {
+            assertTrue("${row.label}：表上有下一词，上屏后却不出", com.kingzcheung.xime.service.LetterNextWords.danish(false, row.language))
+        }
+        val bigrams = file("src/main/assets/danish_bigrams.txt").readLines()
+        assertTrue("danish_bigrams.txt 里查不到 jeg 后面的词", bigrams.any { it.startsWith("jeg ") })
+    }
+
     /** 英文单词方案的表情：方案里接了 simplifier，和直接上屏用同一份 CLDR 表（打 dog 出 🐕；位置由引擎 emoji_limit 统一管）。 */
     @Test fun englishWordsSchemeHasEmoji() {
         if (!LanguageFeatures.decide(LanguageFeature.CANDIDATE_EMOJI, englishWordsRow).supported) return

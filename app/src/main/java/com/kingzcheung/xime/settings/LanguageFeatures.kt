@@ -50,7 +50,7 @@ data class LanguageTraits(
     val route: CandidateRoute,
     /** 有补全词表（英文随包；其他语言商店下载包）。 */
     val wordList: Boolean,
-    /** 有前后词表（现在只有英文：english_bigrams.txt，滑行和下一词共用）。 */
+    /** 有前后词表（英文：english_bigrams.txt，滑行和下一词共用；丹麦语：danish_bigrams.txt，DK，只给下一词）。 */
     val contextTable: Boolean,
     /** 有词→表情表（assets/emoji/emoji_candidates_<语言>.tsv）。 */
     val emojiTable: Boolean = false,
@@ -66,8 +66,11 @@ data class LanguageTraits(
             CandidateRoute.ENGINE -> LanguageTraits(language, route, wordList = true, contextTable = true, emojiTable = true)
             CandidateRoute.DIRECT -> {
                 val english = language == InputLanguage.ENGLISH
-                LanguageTraits(language, route, wordList = english || LetterLanguage.of(language)?.wordsModel != null,
-                    contextTable = english, emojiTable = language.id in EMOJI_TABLES)
+                val letters = LetterLanguage.of(language)
+                // DK：丹麦语词表随包内置（bundledWordsAsset），双词表 danish_bigrams.txt 给下一词。
+                LanguageTraits(language, route,
+                    wordList = english || letters?.wordsModel != null || letters?.bundledWordsAsset != null,
+                    contextTable = english || language == InputLanguage.DANISH, emojiTable = language.id in EMOJI_TABLES)
             }
         }
 
@@ -103,6 +106,8 @@ object LanguageFeatures {
             "要改 azooKey 库（Swift），PC 和云端都没有 Swift 6.2 安卓工具链；azooKey 自带的罗马字纠错是写死的 10 组，不按键距，不用") { t -> t.route == CandidateRoute.ENGINE && t.language == InputLanguage.JAPANESE },
         LanguageException(LanguageFeature.CONTEXT_RANK, "日语", LayoutExceptionKind.NOT_YET,
             "azooKey 的上文只给 Zenzai 神经模型用，CyIME 不带 Zenzai") { t -> t.route == CandidateRoute.ENGINE && t.language == InputLanguage.JAPANESE },
+        LanguageException(LanguageFeature.CONTEXT_RANK, "丹麦语", LayoutExceptionKind.NOT_YET,
+            "丹麦语的双词表（DK）现在只用来出下一词，补全还没按前一个词排") { t -> t.route == CandidateRoute.DIRECT && t.language == InputLanguage.DANISH },
         LanguageException(LanguageFeature.NEXT_WORD, "日语", LayoutExceptionKind.NOT_YET,
             "日语没有前后词表；azooKey 的确定后预测要改库（Swift 工具链，同上）") { t -> t.route == CandidateRoute.ENGINE && t.language == InputLanguage.JAPANESE },
     )

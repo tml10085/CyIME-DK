@@ -1061,7 +1061,9 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
         if (!EnglishNextWords.isEnabled(service)) return false
         val ui = service.uiState.value
         // 英文单词方案（字母先进组字区）12-14 起也出：中文有上屏联想，英文哪种打法都要有下一词。
-        val english = EnglishWordsCandidates.suggestsNextWord(ui.isAsciiMode, ui.inputProfile.language, ui.inputProfile.scheme)
+        val english = EnglishWordsCandidates.suggestsNextWord(ui.isAsciiMode, ui.inputProfile.language, ui.inputProfile.scheme) ||
+            // DK：丹麦语直接上屏同一套下一词（LetterNextWords）。
+            LetterNextWords.danish(ui.isAsciiMode, ui.inputProfile.language)
         return SelectedEnglishCompletion.allowed(english, service.isSecretEditor(), ui.inputTarget.isInternal,
             service.editorInputPolicy.field.scoped, afterPick && com.kingzcheung.xime.settings.IncognitoState.active)
     }
@@ -1082,15 +1084,20 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
     }
 
     private fun requestEnglishNextWords(word: String, pick: SelectedEnglishCompletion.Pick? = null) {
-        if (!canSuggestEnglishNextWord(afterPick = pick != null) || EnglishNextWords.key(word) == null) return
+        val danish = service.uiState.value.let { LetterNextWords.danish(it.isAsciiMode, it.inputProfile.language) }
+        if (!canSuggestEnglishNextWord(afterPick = pick != null) || LetterNextWords.key(word, danish) == null) return
         val session = service.uiState.value.inputSessionId
         if (pick != null && pick.session != session) return
         val context = runCatching { captureInputContext() }.getOrNull() ?: return
+        // DK：记下「前一个词 → 这个词」，下次下一词排前面（无痕不记）。
+        LetterNextWords.record(service, runCatching {
+            service.currentInputConnection?.getTextBeforeCursor(EnglishPreviousWord.SPAN, 0)?.toString()
+        }.getOrNull(), word, danish)
         service.serviceScope.launch(context) {
             val words = withContext(Dispatchers.IO) {
                 runCatching {
                     if (pick?.isShortcut { code -> EnglishPhrases.matching(code, EnglishPhrases.phrases(service)) } == true) emptyList()
-                    else EnglishNextWords.predict(service, word)
+                    else LetterNextWords.predict(service, word, danish)
                 }.getOrDefault(emptyList())
             }
             if (words.isEmpty()) return@launch
@@ -3586,7 +3593,8 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
         // 英文下一词没自动加空格：选的词当作刚打的词，接着打字母是在改它，按空格再出下一批。
         // 英文单词方案不用 pendingEnglishText（字母进组字区），选的词就是上屏了，按空格再出下一批。
         val wordsScheme = service.uiState.value.let { typesEnglishWords(it.inputProfile, it.isAsciiMode) }
-        val pending = if (nextWordPick && !autoSpace && !wordsScheme && picked != null && EnglishNextWords.key(picked) != null) picked else ""
+        val nextWordDanish = service.uiState.value.let { LetterNextWords.danish(it.isAsciiMode, it.inputProfile.language) }
+        val pending = if (nextWordPick && !autoSpace && !wordsScheme && picked != null && LetterNextWords.key(picked, nextWordDanish) != null) picked else ""
         service.candidateState.value = service.candidateState.value.copy(
             pendingEnglishText = pending, associationCandidates = emptyList(), deletionRecovery = emptyList())
         // 选了同音字：刚才让开的建议条放回来（#929）。
@@ -3594,7 +3602,7 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
         hardwareNavigation.clear()
         publishHardwareCandidateSelection()
         // 自动加了空格：光标前已是「词 + 空格」，直接出下一批（补全词也一样）。
-        if (autoSpace && picked != null && EnglishNextWords.key(picked) != null) requestEnglishNextWords(picked)
+        if (autoSpace && picked != null && LetterNextWords.key(picked, nextWordDanish) != null) requestEnglishNextWords(picked)
         return true
     }
 
