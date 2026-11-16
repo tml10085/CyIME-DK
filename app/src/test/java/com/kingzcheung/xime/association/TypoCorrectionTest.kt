@@ -12,6 +12,8 @@ class TypoCorrectionTest {
         assertTrue(TypoCorrection.near('q', 'w'))
         assertTrue(TypoCorrection.near('s', 'z'))
         assertTrue(TypoCorrection.near('g', 'b'))
+        assertTrue(TypoCorrection.near('p', 'å'))
+        assertTrue(TypoCorrection.near('l', 'æ'))
         assertFalse(TypoCorrection.near('q', 'p'))
         assertFalse(TypoCorrection.near('a', 'm'))
         assertFalse(TypoCorrection.near('a', 'a'))

@@ -3,8 +3,8 @@ package com.kingzcheung.xime.association
 import kotlin.math.ln
 
 /**
- * 英文直接输入的拼错纠正（开关「拼错时给正确的词」，默认关）：打的词不在词表里时，找只差一处的常用词
- * （相邻两个字母打反、按到旁边的键、漏一个字母、多一个字母、按错一个键），比如 teh → the、helo → hello、thw → the。
+ * 英文直接输入、丹麦语等字母语言补全的拼错纠正：打的词不在词表里时，找只差一处的常用词
+ * （相邻两个字母打反、按到旁边的键、漏一个字母、多一个字母、按错一个键），比如 teh → the、helo → hello、tka → tak。
  *
  * 纠正出的词只当候选，不自动替换，按「改动的种类 + 词频」排。只在打了 [MIN_LENGTH] 个字母以上、
  * 打的不是词表里的词、也补全不出任何词时才找（打到一半的 comp、hel 照旧只出补全）。
@@ -15,8 +15,8 @@ internal object TypoCorrection {
     /** 每次最多给几个纠正。 */
     const val LIMIT = 2
 
-    /** 手机 QWERTY 键位（第二排右移半键、第三排右移一键半）；按到旁边的键算小改动。 */
-    private val rows = listOf("qwertyuiop", "asdfghjkl", "zxcvbnm")
+    /** 手机 QWERTY 键位（第二排右移半键、第三排右移一键半），丹麦语键盘右边多 å æ ø；按到旁边的键算小改动。 */
+    private val rows = listOf("qwertyuiopå", "asdfghjklæø", "zxcvbnm")
     private val rowOffset = floatArrayOf(0f, 0.5f, 1.5f)
     private val positions: Map<Char, Pair<Float, Float>> = buildMap {
         rows.forEachIndexed { row, letters -> letters.forEachIndexed { col, c -> put(c, (col + rowOffset[row]) to row.toFloat()) } }
@@ -64,8 +64,8 @@ internal object TypoCorrection {
      * [typed]（已转小写、去重音）不是词时，从 [rank] 查得到的变体里挑最多 [limit] 个纠正，按 [score] 从好到差返回词表里的写法。
      * [rank] 返回 null 表示不是词，否则是这个词的写法和词频排名（0 最常用）；排名超过 [maxRank] 的冷门词不拿来纠正。
      *
-     * [completes]：打的字母还能补全成别的词（多半是还没打完，hel → help）。这时不纠正：
-     * 打到一半时候选都以打的字母开头，不夹 he 这类改了前缀的词。补全不出任何词时才找纠正。
+     * [completes]：打的字母还能补全成别的词（多半是还没打完，hel → help、stra → Straße）。这时不纠正：
+     * 打到一半时候选都以打的字母开头，不夹 he、Star 这类改了前缀的词。补全不出任何词时才找纠正。
      */
     fun corrections(typed: String, alphabet: String, completes: Boolean, limit: Int = LIMIT, maxRank: Int = Int.MAX_VALUE,
         rank: (String) -> Pair<String, Int>?): List<String> {
