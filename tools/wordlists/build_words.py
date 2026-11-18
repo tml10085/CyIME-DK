@@ -1,5 +1,10 @@
 """Build a completion word list for a letter-by-letter language (es, de, fr, it, ru, vi, ms, da).
 
+English (DK): app/src/main/assets/cyime-words-en-v1.txt (100 000 words, bundled in the APK) was built by the
+version of this script in commit 05b2638b2: the full FrequencyWords en list filtered by SCOWL's en_US-large
+hunspell dictionary (license: app/src/main/assets/licenses/SCOWL-en-words.txt); stems spelled with inner
+capitals keep that spelling (pH, DNA, iPhone).
+
 Frequencies come from FrequencyWords (OpenSubtitles 2018, pinned commit). Subtitles carry names,
 English and typos, so only words the LibreOffice spelling dictionary accepts are kept;
 a word it only accepts capitalized (Madrid, Haus) is stored capitalized.

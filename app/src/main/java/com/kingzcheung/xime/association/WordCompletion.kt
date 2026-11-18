@@ -214,7 +214,8 @@ internal class WordLexicon(private val words: List<String>) {
         /** Cancion → Canción，CANC → CANCIÓN；词表里本来大写的（Madrid、Haus）保持大写。 */
         fun cased(word: String, typed: String): String = when {
             typed.length > 1 && typed.all { !it.isLetter() || it.isUpperCase() } -> word.uppercase()
-            typed.first().isUpperCase() -> word.replaceFirstChar { it.uppercaseChar() }
+            // DK：第一个字母之后也有大写的（pH、iPhone）句首打 Ph 时仍给 pH。
+            typed.first().isUpperCase() && word.drop(1).none(Char::isUpperCase) -> word.replaceFirstChar { it.uppercaseChar() }
             else -> word
         }
     }

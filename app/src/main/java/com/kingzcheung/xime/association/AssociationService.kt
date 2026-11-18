@@ -16,10 +16,14 @@ object AssociationService {
     private const val TAG = "AssociationService"
     private const val CONTRACTIONS_FILE = "english_contractions.txt"
     private const val ENGLISH_LETTERS = "abcdefghijklmnopqrstuvwxyz"
+    /** DK：10 万词的英文词表（随包，见 tools/wordlists/build_words.py），补常用词表里没有的词：stoichiometry、pH、DNA。 */
+    private const val WORDS_FILE = "cyime-words-en-v1.txt"
     
     @Volatile private var trieEngine: TrieAssociationEngine? = null
     /** 英文补全用的缩写表（im → I'm）；读不到就不给缩写，补全照常。 */
     @Volatile private var contractions: com.kingzcheung.xime.glide.EnglishContractions? = null
+    /** DK：英文大词表；读不到就只用常用词表。 */
+    @Volatile private var bigLexicon: WordLexicon? = null
     @Volatile private var isInitialized = false
     private val initializationMutex = Mutex()
     
@@ -39,6 +43,12 @@ object AssociationService {
                     context.assets.open(CONTRACTIONS_FILE).bufferedReader()
                         .useLines { com.kingzcheung.xime.glide.EnglishContractions(it.toList().asSequence()) }
                 }.getOrNull()
+                if (trieInit) bigLexicon = runCatching {
+                    context.assets.open(WORDS_FILE).bufferedReader().useLines { lines ->
+                        WordLexicon(lines.map(String::trim)
+                            .filter { it.isNotEmpty() && !WordBigramPredictor.isProfaneEnglishWord(it) }.toList())
+                    }
+                }.onFailure { Log.w(TAG, "English word list could not load", it) }.getOrNull()
                 isInitialized = trieInit
                 Log.i(TAG, "Association service initialized: trie=$trieInit")
                 trieInit
@@ -231,7 +241,13 @@ object AssociationService {
                 }
             } ?: scored
         if (!completeWords && hasPrefix && bundled === scored) return emptyList()
-        val withMemory = mergeEnglishMemory(prefix, scored, bundled, memory, learned, topK)
+        // DK：常用词表、学过的词和改正词在前，10 万词大词表补后面（stoi → stoichiometry）；
+        // 第二个字母起有大写的词整词打出时排第一（ph → pH、dna → DNA）。
+        val more = if (completeWords) bigLexicon?.complete(prefix, topK).orEmpty() else emptyList()
+        val withBig = if (more.isEmpty()) bundled
+            else (more.filter { it.equals(prefix, ignoreCase = true) && it.drop(1).any(Char::isUpperCase) } + bundled + more)
+                .distinctBy { it.lowercase() }.take(topK)
+        val withMemory = mergeEnglishMemory(prefix, scored, withBig, memory, learned, topK)
         val words = if (imported.isEmpty() || !completeWords) withMemory else
             (withMemory.take(1) + imported + withMemory.drop(1)).distinctBy { it.lowercase() }.take(topK)
         val table = contractions
@@ -334,6 +350,7 @@ object AssociationService {
         trieEngine?.release()
         trieEngine = null
         contractions = null
+        bigLexicon = null
         isInitialized = false
     }
 }

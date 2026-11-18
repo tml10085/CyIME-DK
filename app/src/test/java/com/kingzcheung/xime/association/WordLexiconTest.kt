@@ -158,5 +158,25 @@ class WordLexiconTest {
         assertEquals("Danmark", danish.complete("danmark", 5).first())
         assertTrue("spørgsmål" in danish.complete("sporgsmal", 5))
         assertTrue("spørgsmål" in danish.complete("spoergsmaal", 5))
+        // DK 11-16 的丹麦语拼错纠正并入原版纠错（键距 + 词频）后照样有：打反 tka → tak。
+        assertTrue(danish.correct("tka", 2, TypoCorrection.QWERTY).toString(), "tak" in danish.correct("tka", 2, TypoCorrection.QWERTY))
+    }
+
+    /** DK 11-18：英文 10 万词大词表补冷门词，固定大写的词（pH、DNA）原样给。 */
+    @Test fun `english big list completes rare words and keeps fixed capitals`() {
+        val english = words("en")
+        // 随包的就是 tools/wordlists 里这份。
+        val asset = listOf(File("src/main/assets/cyime-words-en-v1.txt"), File("app/src/main/assets/cyime-words-en-v1.txt")).first { it.isFile }
+        assertEquals(listOf(File("tools/wordlists/cyime-words-en-v1.txt"), File("../tools/wordlists/cyime-words-en-v1.txt"))
+            .first { it.isFile }.readText(), asset.readText())
+        assertTrue("stoichiometry" in english.complete("stoichi", 5))
+        assertTrue("titration" in english.complete("titrat", 5))
+        assertTrue("oxalic" in english.complete("oxali", 5))
+        // 只有大写写法的词：小写、句首大写都给原样写法，整词排第一。
+        assertEquals("pH", english.complete("ph", 5).first())
+        assertEquals("pH", english.complete("Ph", 5).first())
+        assertEquals("DNA", english.complete("dna", 5).first())
+        // 小写本身就是词的不改成大写缩写。
+        assertFalse("US" in english.complete("us", 20))
     }
 }
