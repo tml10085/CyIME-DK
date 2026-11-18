@@ -12,10 +12,14 @@ object AssociationService {
     private const val TAG = "AssociationService"
     private const val CONTRACTIONS_FILE = "english_contractions.txt"
     private const val ENGLISH_LETTERS = "abcdefghijklmnopqrstuvwxyz"
+    /** 10 万词的英文词表（tools/wordlists/build_words.py en），补常用词表里没有的词：stoichiometry、pH、DNA。 */
+    private const val WORDS_FILE = "cyime-words-en-v1.txt"
     
     @Volatile private var trieEngine: TrieAssociationEngine? = null
     /** 英文补全用的缩写表（im → I'm）；读不到就不给缩写，补全照常。 */
     @Volatile private var contractions: com.kingzcheung.xime.glide.EnglishContractions? = null
+    /** 英文大词表；读不到就只用常用词表。 */
+    @Volatile private var lexicon: WordLexicon? = null
     @Volatile private var isInitialized = false
     private val initializationMutex = Mutex()
     
@@ -35,6 +39,12 @@ object AssociationService {
                     context.assets.open(CONTRACTIONS_FILE).bufferedReader()
                         .useLines { com.kingzcheung.xime.glide.EnglishContractions(it.toList().asSequence()) }
                 }.getOrNull()
+                if (trieInit) lexicon = runCatching {
+                    context.assets.open(WORDS_FILE).bufferedReader().useLines { lines ->
+                        WordLexicon(lines.map(String::trim)
+                            .filter { it.isNotEmpty() && !WordBigramPredictor.isProfaneEnglishWord(it) }.toList())
+                    }
+                }.onFailure { Log.w(TAG, "English word list could not load", it) }.getOrNull()
                 isInitialized = trieInit
                 Log.i(TAG, "Association service initialized: trie=$trieInit")
                 trieInit
@@ -114,7 +124,13 @@ object AssociationService {
         // 给只差一处的常用词：teh → the、helo → hello（[TypoCorrection]）。
         val hasPrefix = scored.isNotEmpty() || imported.isNotEmpty()
         if (!completeWords && hasPrefix) return emptyList()
-        val bundled = if (hasPrefix || !spell) scored else trieEngine?.let { engine ->
+        // DK：常用词表排前，10 万词大词表补后面：打 stoi 也能出 stoichiometry。第二个字母起有大写的词整词打出时排第一
+        // （ph → pH、dna → DNA）。大词表也只在开了拼错纠正、常用词表补不出时才纠正。
+        val more = if (completeWords) lexicon?.complete(prefix, topK, correct = spell && !hasPrefix).orEmpty() else emptyList()
+        val bundled = if (hasPrefix || more.isNotEmpty())
+            (more.filter { it.equals(prefix, ignoreCase = true) && it.drop(1).any(Char::isUpperCase) } + scored + more)
+                .distinctBy { it.lowercase() }.take(topK)
+            else if (!spell) scored else trieEngine?.let { engine ->
                 TypoCorrection.corrections(prefix.lowercase(), ENGLISH_LETTERS, completes = false, limit = minOf(topK, TypoCorrection.LIMIT), rank = engine::rankOf)
                     .map { WordLexicon.cased(it, prefix) }
             }.orEmpty()
@@ -168,6 +184,7 @@ object AssociationService {
         trieEngine?.release()
         trieEngine = null
         contractions = null
+        lexicon = null
         isInitialized = false
     }
 }
