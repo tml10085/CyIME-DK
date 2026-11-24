@@ -620,6 +620,10 @@ internal val SettingsSearchIndex: List<SettingsSearchEntry> = run {
         // 入口在首页「智能」组最后一行（带开关，关了统计也在），标题栏右边的小字只在开着时显示。
         page("打字统计", smart, SettingsRoutes.TypingStats, "统计 字数 打字速度 码长 纠错 按错 首选率 称号 输入统计 统计备份 统计恢复 统计丢了"),
         SettingsSearchEntry("记录打字统计", "$smart › 打字统计", SettingsRoutes.TypingStats, "统计 记录 关闭统计 停止计数 字数 隐私"),
+        // DK 触点记录（调试）。
+        SettingsSearchEntry("记录按键触点（调试）", "$smart › 打字统计", SettingsRoutes.TypingStats, "触点 误触 按偏 落点 调试 按键位置"),
+        SettingsSearchEntry("导出触点记录", "$smart › 打字统计", SettingsRoutes.TypingStats, "触点 导出 CSV 分享 touch-log 误触"),
+        SettingsSearchEntry("清除触点记录", "$smart › 打字统计", SettingsRoutes.TypingStats, "触点 清除 删除 误触 记录"),
     ).filter {
         // Developer-only tools (handwriting training, speech tuning recordings, raw Rime file manager)
         // are hidden in public, elder and friend packages.

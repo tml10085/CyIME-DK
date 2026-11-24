@@ -548,6 +548,8 @@ fun SwipeableKeyButton(
     // 按键落点（12-21，见 keyboard/TouchCosts.kt）：单个字母键按下时，手指在键盘坐标里的位置记给引擎的邻键纠错，
     // 坐标和 LetterGeometry 量的键位同一个系（这个键的外框左上角 + 手指在键里的位置）。悬浮键盘斜放时不记（键里的坐标不是键盘坐标）。
     val touchOrigin = remember { floatArrayOf(Float.NaN, Float.NaN) }
+    // DK 触点记录（调试，默认关）：这个键外框在根布局里的左上角，见 stats/TouchLog.kt。
+    val touchLogOrigin = remember { arrayOf(Offset.Zero) }
     val menuKeyboard = LocalLongPressMenuKeyboard.current
     // 长按选项条在本键坐标里的位置，和气泡按同样的键、键盘位置算（见 processSwipeState 换成键盘坐标那一步）。
     val longPressMenuCells: (Int, Boolean) -> LongPressMenuCells = { count, iconMenu ->
@@ -882,6 +884,24 @@ fun SwipeableKeyButton(
                     if (change.changedToDownIgnoreConsumed())
                         com.kingzcheung.xime.keyboard.LiveTouch.record(touchLetter, touchOrigin[0] + change.position.x,
                             touchOrigin[1] + change.position.y)
+                }
+            } else Modifier)
+            .then(if (com.kingzcheung.xime.stats.TouchLog.enabled) Modifier.onGloballyPositioned {
+                touchLogOrigin[0] = it.boundsInRoot().topLeft
+            }.pointerInput(text) {
+                // DK 触点记录（调试，默认关）：只看不消费，见 TouchLog。
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    var last = down.position
+                    while (true) {
+                        val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id } ?: break
+                        last = change.position
+                        if (!change.pressed) break
+                    }
+                    val origin = touchLogOrigin[0]
+                    com.kingzcheung.xime.stats.TouchLog.key(text, origin.x, origin.y, size.width.toFloat(), size.height.toFloat(),
+                        origin.x + down.position.x, origin.y + down.position.y, origin.x + last.x, origin.y + last.y,
+                        android.os.SystemClock.uptimeMillis() - down.uptimeMillis)
                 }
             } else Modifier)
             .pointerInput(reserveDragForGlide, letterGlideOwnsDrag, letterDragClaimKeys) {

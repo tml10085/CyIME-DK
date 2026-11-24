@@ -1781,6 +1781,8 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
         languageSwitchMode: com.kingzcheung.xime.settings.LanguageSwitchMode? = null,
         hardwareEvent: KeyEvent? = null, mergedKey: Boolean = false, customSwipe: CustomMergedSwipe? = null) {
         forgetUndo.dismiss()
+        // DK 触点记录（调试，默认关）：删除键单独记一行，见 stats/TouchLog.kt。
+        if (key == "delete" && hardwareEvent == null) com.kingzcheung.xime.stats.TouchLog.delete()
         if (hasPendingCandidateCommit) {
             service.noteInputDropped("key_pending_commit")
             return

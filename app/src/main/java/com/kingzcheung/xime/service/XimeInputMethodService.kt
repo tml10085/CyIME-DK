@@ -2052,6 +2052,8 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         }
         if (BuildConfig.DEV_TOOLS) EnterProbe.service = java.lang.ref.WeakReference(this)
         com.kingzcheung.xime.stats.TypingStats.init(this)
+        // DK 触点记录（调试，默认关）：每次按键的落点存成 CSV，见 stats/TouchLog.kt。
+        com.kingzcheung.xime.stats.TouchLog.init(this)
         com.kingzcheung.xime.keyboard.TouchHabit.init(filesDir)
         com.kingzcheung.xime.report.TypoReports.init(this)
         com.kingzcheung.xime.ui.keyboard.HandwritingGlassRegion.reporter = handwritingGlassRegionReporter
@@ -7300,6 +7302,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         editorRestricted = EditorInfoClassifier.isRestrictedEditor(attribute)
         // 秘密输入框判定（密码/终端，不含 NO_SUGGESTIONS）：英文联想/回删替换的禁用线
         editorSecret = EditorInfoClassifier.isSecretEditor(attribute)
+        com.kingzcheung.xime.stats.TouchLog.secretEditor = editorSecret
         TerminalEditor.active = EditorInfoClassifier.isTerminalEditor(attribute)
         TerminalEditor.remoteScreen = EditorInfoClassifier.isRemoteScreenEditor(attribute)
         return editorInputPolicy.begin(attribute, restarting, uiState.value.isAsciiMode, uiState.value.currentSchemaId,
