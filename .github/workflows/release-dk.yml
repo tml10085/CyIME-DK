@@ -91,6 +91,16 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
+      # 1.16 起 checkCharacterCoverage 要拿内置手写模型的字表核对 8105 字，没有就不放行。
+      # 只下这一个 51 KB 的文件（整个离线模型包太大），sha256 和 BuiltinModelCatalog 里固定的一致。
+      - name: Fetch handwriting char index for the coverage gate
+        run: |
+          dir=.gradle/bundled-model-cache/ochwpro
+          mkdir -p "$dir"
+          curl -fsSL --retry 3 -o "$dir/char_index.json" https://www.modelscope.cn/models/bikeand/ochwpro/resolve/master/char_index.json \
+            || curl -fsSL --retry 3 -o "$dir/char_index.json" https://github.com/Cyletix/CyIME/releases/download/models/ochwpro-v1.0-char_index.json
+          echo "171cf2ac23731428ac9dd28f64be82dece5f66a0ca3d674ffb3b567b51532176  $dir/char_index.json" | sha256sum -c -
+
       # 和 DK 测试包同一组参数：并装包名、只出 arm64，跳过本仓库拿不到的日语词库、azooKey 和离线翻译库。
       - name: Build Release APK (Signed)
         run: |
