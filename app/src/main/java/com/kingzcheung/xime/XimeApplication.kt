@@ -47,6 +47,7 @@ class XimeApplication : Application(), ImageLoaderFactory {
     
     override fun onCreate() {
         super.onCreate()
+        com.kingzcheung.xime.settings.DkDefaults.apply(this)
 
         FileLogger.fileHeader = com.kingzcheung.xime.platform.AndroidPlatform.diagnosticHeader(
             "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"
