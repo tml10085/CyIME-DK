@@ -59,8 +59,9 @@ class InputModesTest {
     }
 
     @Test fun japaneseComesAfterEnglishByDefaultAndWhenSwitchedOnLater() {
-        assertEquals(listOf(InputLanguage.CHINESE, InputLanguage.ENGLISH, InputLanguage.JAPANESE) +
-            LetterLanguage.entries.map { it.language }, InputModes.languageOrder(emptyList()))
+        // DK：丹麦语排在英语后面、日语前面。
+        assertEquals(listOf(InputLanguage.CHINESE, InputLanguage.ENGLISH, InputLanguage.DANISH, InputLanguage.JAPANESE) +
+            (LetterLanguage.entries.map { it.language } - InputLanguage.DANISH), InputModes.languageOrder(emptyList()))
         // A saved order from older versions put Japanese before English; switching Japanese on moves it last.
         // 未开启的西班牙、德、法、俄、韩语只占排位，开启时会再排到最后。
         val letters = LetterLanguage.entries.map { it.language.id }
@@ -104,7 +105,7 @@ class InputModesTest {
     /** 用户 11-19：有的页面日语排在英语上面。各页列语言用同一个先后：拖过的顺序优先，没排过的是中文、英文、日语。 */
     @Test fun everyLanguageListSharesOneOrder() {
         val zh = InputLanguage.CHINESE; val en = InputLanguage.ENGLISH; val ja = InputLanguage.JAPANESE
-        assertEquals(listOf(zh, en, ja), InputLanguage.supported.take(3))
+        assertEquals(listOf(zh, en, InputLanguage.DANISH, ja), InputLanguage.supported.take(4))  // DK：丹麦语紧跟英语
         assertEquals(listOf(zh, en, ja, InputLanguage.KOREAN), InputLanguage.speech)
         val fresh = InputModes.languageRank(emptyList())
         assertEquals(listOf(zh, en, ja, InputLanguage.SPANISH, InputLanguage.UNSPECIFIED),
