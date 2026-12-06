@@ -1093,7 +1093,7 @@ index 85cac5ce..922b3854 100644
 +    auto key = [](char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') ||
 +                                   c == ',' || c == '.' || c == '/' || c == ';' || c == '-'; };
 +    if (entry.size() < 2 || entry[1] != ':' || !key(entry[0])) continue;
-+    for (size_t i = 2; i < entry.size() && i < 8; ++i) {
++    for (size_t i = 2; i < entry.size() && i < 10; ++i) {
 +      if (key(entry[i]) && entry[i] != entry[0])
 +        neighbors_[entry[0]].insert(entry[i]);
 +    }
