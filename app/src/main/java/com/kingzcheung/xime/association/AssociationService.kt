@@ -134,8 +134,16 @@ object AssociationService {
                 TypoCorrection.corrections(prefix.lowercase(), ENGLISH_LETTERS, completes = false, limit = minOf(topK, TypoCorrection.LIMIT), rank = engine::rankOf)
                     .map { WordLexicon.cased(it, prefix) }
             }.orEmpty()
-        val words = if (imported.isEmpty()) bundled else
+        val merged = if (imported.isEmpty()) bundled else
             (bundled.take(1) + imported + bundled.drop(1)).distinctBy { it.lowercase() }.take(topK)
+        // DK：自己打过的特殊大小写词（HCl、NaOH）：整词打出时排第一，打了开头时排第二（上游只在 Rime 方案里给）。
+        val remembered = if (!completeWords) emptyList() else runCatching {
+            com.kingzcheung.xime.settings.EnglishWordMemory.mixedCaseCompletions(
+                com.kingzcheung.xime.settings.SchemaManager.getRimeDir(context), prefix)
+        }.getOrDefault(emptyList())
+        val (exact, started) = remembered.partition { it.equals(prefix, ignoreCase = true) }
+        val words = if (remembered.isEmpty()) merged
+            else (exact + merged.take(1) + started + merged.drop(1)).distinctBy { it.lowercase() }.take(topK)
         val table = contractions
         val completed = if (table == null || !completeWords) words else EnglishContractionCompletion.apply(prefix, words, topK) { word ->
             table.display(word).takeIf { it != word } ?: table.offer(word)
