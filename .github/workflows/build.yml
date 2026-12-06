@@ -98,6 +98,15 @@ jobs:
             echo "No DK_SIGNING_* secrets; using the runner's temporary debug key."
           fi
 
+      # checkCharacterCoverage（preBuild 前跑）要内置手写模型的字表，见 release-dk.yml 的同名步骤。
+      - name: Fetch handwriting char index for the coverage gate
+        run: |
+          dir=.gradle/bundled-model-cache/ochwpro
+          mkdir -p "$dir"
+          curl -fsSL --retry 3 -o "$dir/char_index.json" https://www.modelscope.cn/models/bikeand/ochwpro/resolve/master/char_index.json \
+            || curl -fsSL --retry 3 -o "$dir/char_index.json" https://github.com/Cyletix/CyIME/releases/download/models/ochwpro-v1.0-char_index.json
+          echo "171cf2ac23731428ac9dd28f64be82dece5f66a0ca3d674ffb3b567b51532176  $dir/char_index.json" | sha256sum -c -
+
       - name: Run Unit Tests
         run: |
           if [ "${{ inputs.side_by_side }}" = "true" ] || [ "${{ github.event_name != 'workflow_dispatch' && github.repository == 'tml10085/CyIME-DK' }}" = "true" ]; then
