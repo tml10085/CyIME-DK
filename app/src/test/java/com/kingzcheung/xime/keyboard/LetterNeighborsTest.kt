@@ -14,6 +14,17 @@ class LetterNeighborsTest {
         assertTrue(near.contains('a')); assertTrue(near.contains('d')); assertTrue(near.contains('w'))
         assertFalse(near.contains('p'))
     }
+    /** 手机上量到的格局：第三行比第二行右移整一个键，V 在 G 正下方，B 在 G 的右下斜对角（1.414）。 */
+    @Test fun phoneLayoutCountsTheDiagonalBetweenTheLowerRows() {
+        val keys = listOf("qwertyuiop" to 18f, "asdfghjkl" to 71f, "zxcvbnm" to 177f).flatMapIndexed { row, (text, x0) ->
+            text.mapIndexed { col, key -> key to LetterKeyRect(x0 - 7 + col * 106f, row * 175f, 106f, 175f) }
+        }.toMap()
+        val g = near(keys, 'g')
+        for (c in "fhtyvcb") assertTrue("g:$g should contain $c", g.contains(c))
+        assertTrue(near(keys, 'n').contains('h'))
+        assertTrue(encodeLetterNeighbors(keys).split(';').all { it.length - 2 <= 8 })
+        assertFalse(g.contains('d')); assertFalse(g.contains('r'))
+    }
     @Test fun customLayoutUsesMovedLettersRatherThanQwertyNames() {
         val keys = keyboard().toMutableMap(); val oldA = keys.getValue('a')
         keys['a'] = keys.getValue('p'); keys['p'] = oldA

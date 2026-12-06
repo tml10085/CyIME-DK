@@ -32,6 +32,7 @@ def neighbor_map():
     # The keyboard measures each letter's touch box (KeyButton reports its bounds before the visual key padding),
     # pitch by pitch with no gap, not the visible keycap. With the 92 x 140 keycaps the row gap pushed every key of
     # the rows above and below past the 1.3 limit, so this benchmark only ever slipped sideways (2026-11-02).
+    # DK widens the limit to 1.45 so the row-2/row-3 diagonals (G-B, H-N, 1.414) count too.
     keys = {}
     for row, (letters, x0) in enumerate(ROWS):
         for col, letter in enumerate(letters):
@@ -47,9 +48,9 @@ def neighbor_map():
             dx = ((bx + bw / 2) - (ax + aw / 2)) / ((aw + bw) / 2)
             dy = ((by + bh / 2) - (ay + ah / 2)) / ((ah + bh) / 2)
             d = math.hypot(dx, dy)
-            if 0.01 <= d <= 1.3:
+            if 0.01 <= d <= 1.45:
                 near.append((d, other))
-        entries.append(letter + ":" + "".join(o for _, o in sorted(near)[:6]))
+        entries.append(letter + ":" + "".join(o for _, o in sorted(near)[:8]))
     return ";".join(entries)
 
 
