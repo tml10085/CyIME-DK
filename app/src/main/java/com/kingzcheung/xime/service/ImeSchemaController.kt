@@ -221,6 +221,10 @@ internal class ImeSchemaController(private val service: XimeInputMethodService) 
             service.keyboardViewModel.dispatch(
                 com.kingzcheung.xime.ui.keyboard.KeyboardDispatchAction.AsciiModeChanged(ascii, schemaId)
             )
+            // 首字母大写的键面（Shift 亮、字母大写）和新键盘同一帧换上。以前只靠 KeyboardView 的 LaunchedEffect，
+            // 它要等新键盘画完才跑：DK 录屏（12-31）里中→英先画两帧小写、Shift 才亮，字母大写→小写→大写跳两下；
+            // 丹→中 Shift 也晚一帧才灭。
+            service.refreshAutoCaps()
             reopenHandwriting(keepHandwriting, target)
         }
         if (changesSchema) {
