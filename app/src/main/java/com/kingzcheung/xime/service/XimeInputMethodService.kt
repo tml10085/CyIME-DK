@@ -1117,6 +1117,13 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
      */
     internal fun refreshAutoCaps(clearSuppression: Boolean = false) {
         if (clearSuppression) keyboardViewModel.clearAutoCapsSuppression()
+        // DK 并装包：句首不点亮 Shift、键面不换大写，和 DK 1.16.9 一样只在打出字母时变大写
+        // （ImeKeyRouter.capitalizeEnglishHere 每个字母自己看句首，不靠这里；他 12-31 要回 DK 以前的样子）。
+        // 也省掉换语言、移光标时为显示去读输入框。
+        if (BuildConfig.SIDE_BY_SIDE) {
+            keyboardViewModel.setAutoCaps(false)
+            return
+        }
         val state = uiState.value
         val active = !directBootLocked &&
             isInputViewShown &&
