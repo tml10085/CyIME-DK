@@ -129,6 +129,7 @@ jobs:
               --tests "com.kingzcheung.xime.security.InstallIntegrityTest" \
               --tests "com.kingzcheung.xime.ui.render.KeyRolloverTest" \
               --tests "com.kingzcheung.xime.ui.keyboard.SpaceLanguageFlashTest" \
+              --tests "com.kingzcheung.xime.settings.DkDefaultsTest" \
               --tests "com.kingzcheung.xime.ui.render.SpaceNameSameFrameRenderTest" \
               --no-daemon
           else
