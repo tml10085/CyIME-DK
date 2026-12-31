@@ -66,21 +66,25 @@ val FOURTEEN_KEY_NEIGHBORS = SpellingKeyGeometry(
 )
 
 /**
- * 两键中心距离（按两键平均宽高归一化）不超过这个值就算邻键。1.45 刚好把第二、三行之间的斜对角（G↔B、H↔N，1.414）
- * 也算进来；DK 的触点记录里这类斜向滑错不少，原来 1.3 只收横向和上一行错半格的键。
+ * 两键中心距离（按两键平均宽高归一化）不超过这个值就算邻键。
+ * DK：26 个字母的键盘放宽到 1.45，刚好把第二、三行之间的斜对角（G↔B、H↔N，1.414）也算进来；DK 的触点记录里这类
+ * 斜向滑错不少，原来 1.3 只收横向和上一行错半格的键。九键、14 键、注音照原版 1.3（DK 当时只改了 26 键）。
  */
-private const val NEIGHBOR_REACH = 1.45f
-/** 中间键在 1.45 内最多 7 个邻键；librime 的 RefreshNeighbors 每键也收 8 个（patch 里 i < 10）。 */
-private const val MAX_NEIGHBORS = 8
+private const val NEIGHBOR_REACH = 1.3f
+private const val LETTER_NEIGHBOR_REACH = 1.45f
+/** 原版每键最多 6 个邻键；26 键在 1.45 内中间键最多 7 个，DK 收 8 个，librime 的 RefreshNeighbors 每键也收 8 个（patch 里 i < 10）。 */
+private const val MAX_NEIGHBORS = 6
+private const val LETTER_MAX_NEIGHBORS = 8
 
 fun encodeLetterNeighbors(keys: Map<Char, LetterKeyRect>): String =
-    encodeKeyNeighbors(keys, ('a'..'z').toSet(), ";")
+    encodeKeyNeighbors(keys, ('a'..'z').toSet(), ";", LETTER_NEIGHBOR_REACH, LETTER_MAX_NEIGHBORS)
 
 /**
  * [keys] 正好是 [expected] 这些键时，每个键按量出来的位置列出最近的几个（最多 MAX_NEIGHBORS 个），条目用 [separator] 隔开；
  * 缺键或量出怪值时给空串（引擎不纠）。键码里有 ; 的键盘（注音大千 ㄤ）用换行分隔，见 librime 的 RefreshNeighbors。
  */
-fun encodeKeyNeighbors(keys: Map<Char, LetterKeyRect>, expected: Set<Char>, separator: String): String {
+fun encodeKeyNeighbors(keys: Map<Char, LetterKeyRect>, expected: Set<Char>, separator: String,
+    reach: Float = NEIGHBOR_REACH, maxNeighbors: Int = MAX_NEIGHBORS): String {
     if (keys.keys != expected || keys.values.any {
         !it.x.isFinite() || !it.y.isFinite() || !it.width.isFinite() || !it.height.isFinite() || it.width <= 0f || it.height <= 0f
     }) return ""
@@ -89,7 +93,7 @@ fun encodeKeyNeighbors(keys: Map<Char, LetterKeyRect>, expected: Set<Char>, sepa
             val dx = ((b.x + b.width / 2) - (a.x + a.width / 2)) / ((a.width + b.width) / 2)
             val dy = ((b.y + b.height / 2) - (a.y + a.height / 2)) / ((a.height + b.height) / 2)
             other to hypot(dx, dy)
-        }.filter { it.second in 0.01f..NEIGHBOR_REACH }.sortedWith(compareBy({ it.second }, { it.first })).take(MAX_NEIGHBORS)
+        }.filter { it.second in 0.01f..reach }.sortedWith(compareBy({ it.second }, { it.first })).take(maxNeighbors)
             .map { it.first }.joinToString("")
         "$letter:$near"
     }

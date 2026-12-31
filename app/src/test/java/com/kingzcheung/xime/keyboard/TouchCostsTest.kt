@@ -34,8 +34,10 @@ class TouchCostsTest {
         val entry = entry('g', x, y)
         assertEquals('g', entry[0])
         val c = costs(entry)
-        assertEquals("fh".toSet(), near.getValue('g').toSet())
-        for (letter in near.getValue('g')) assertEquals(TouchCosts.SLIP, c.getValue(letter), 0.11f)
+        // DK：26 键邻键距离放宽到 1.45，这块键盘上上下两排错半格的 t y v b 也进邻键表；
+        // 按在正中时它们离得远（代价到上限，不交），左右两个仍是 SLIP。
+        assertEquals("bfhtvy".toSet(), near.getValue('g').toSet())
+        for (letter in "fh") assertEquals(TouchCosts.SLIP, c.getValue(letter), 0.11f)
         assertTrue(c.keys.none { it in "qpzm" })
         assertTrue(c.values.all { it < TouchCosts.CAP })
     }
