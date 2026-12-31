@@ -30,6 +30,16 @@ class EnglishWordMemoryTest {
         }
     }
 
+    /** DK 11-24、12-06 的「记住自己打的特殊大小写词」在 1.16.14 里照样有：打 hcl 给 HCl，打 nao 补出 NaOH。 */
+    @Test
+    fun mixedCaseChemistryWordsComeBack() {
+        val dir = tempDir.root
+        EnglishWordMemory.remember(dir, "HCl")
+        EnglishWordMemory.remember(dir, "NaOH")
+        assertEquals("HCl", EnglishWordMemory.suggestions(dir, "hcl").exact)
+        assertTrue(EnglishWordMemory.suggestions(dir, "nao").prefixes.contains("NaOH"))
+    }
+
     @Test
     fun remembersWordsAsTyped() {
         val dir = tempDir.root
