@@ -209,6 +209,7 @@ public:
             return false;
         }
         LOGI("Starting maintenance (full=%s)...", full ? "true" : "false");
+        releaseHeldSchema();  // 留着的会话和主会话一样会让部署读到旧的方案列表
         Bool result = rime->start_maintenance(full);
         if (!result) {
             LOGE("startMaintenance FAILED: rime->start_maintenance() returned false");
@@ -690,6 +691,7 @@ public:
     }
 
     void releaseSessionBoundState() {
+        releaseHeldSchema();
         clearSchemaBoundSnapshots();
         aux_connection_.disconnect();
         aux_session_ = 0;
@@ -2189,6 +2191,39 @@ public:
         return result;
     }
 
+    /**
+     * 把 [schema] 留在另一个不打字的会话里（空串 = 放掉）。丹麦语这类字母语言不用中文引擎，切过去时中文引擎被拆掉，
+     * librime 按弱引用缓存的词库（prism/table）、用户词库也跟着关掉，切回中文要全部重开（DK 12-31：丹→中慢）。
+     * 留一个会话引用着它们，切回中文时 select_schema 直接复用。这个会话不收按键、不上屏、不学习。
+     * 九键方案会顶掉全局活跃的 T9Processor（主会话的九键要用），不留。部署、重建会话前一律放掉。
+     */
+    bool holdSchema(const std::string& schema) {
+        if (!rime || !initialized_) return false;
+        if (!schema.empty() && held_session_ && schema == held_schema_) return true;
+        releaseHeldSchema();
+        if (schema.empty()) return true;
+        if (rime->is_maintenance_mode()) return false;
+        rime::T9Processor* live_t9 = rime::T9ProcessorRequire();
+        const RimeSessionId id = rime->create_session();
+        if (!id) return false;
+        if (!rime->select_schema(id, schema.c_str()) || rime::T9ProcessorRequire() != live_t9) {
+            rime->destroy_session(id);
+            rime::T9ProcessorReactivate(live_t9);
+            return false;
+        }
+        rime->set_option(id, "_cyime_incognito", True);
+        held_session_ = id;
+        held_schema_ = schema;
+        LOGI("holdSchema: '%s' kept warm in session %lu", schema.c_str(), (unsigned long)id);
+        return true;
+    }
+
+    void releaseHeldSchema() {
+        if (rime && held_session_) rime->destroy_session(held_session_);
+        held_session_ = 0;
+        held_schema_.clear();
+    }
+
     void getAvailableSchemas(std::vector<std::pair<std::string, std::string>>& schemas) {
         std::shared_lock<std::shared_mutex> using_settings(settings_users_);
         if (!rime || !initialized_) return;
@@ -2683,6 +2718,8 @@ private:
     rime::an<rime::ConfigList> speculation_bindings_;
     std::set<int> speculation_bound_keys_;
     std::string schema_before_maintenance_;
+    RimeSessionId held_session_ = 0;  // holdSchema：留着中文方案的不打字会话
+    std::string held_schema_;
     bool incognito_ = false;
     std::string user_data_dir_;
     std::string shared_data_dir_;
@@ -3786,6 +3823,19 @@ Java_com_kingzcheung_xime_rime_RimeEngine_nativeIsAsciiMode(
     jobject thiz
 ) {
     return Rime::Instance().isAsciiMode() ? JNI_TRUE : JNI_FALSE;
+}
+
+// 把方案留在一个不打字的会话里（空串放掉），见 Rime::holdSchema
+JNIEXPORT jboolean JNICALL
+Java_com_kingzcheung_xime_rime_RimeEngine_nativeHoldSchema(
+    JNIEnv* env,
+    jobject thiz,
+    jstring schema_id
+) {
+    const char* schema = env->GetStringUTFChars(schema_id, nullptr);
+    bool result = Rime::Instance().holdSchema(schema ? schema : "");
+    env->ReleaseStringUTFChars(schema_id, schema);
+    return result ? JNI_TRUE : JNI_FALSE;
 }
 
 // 切换输入方案

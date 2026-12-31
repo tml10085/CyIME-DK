@@ -159,6 +159,12 @@ internal class ImeSchemaController(private val service: XimeInputMethodService) 
             InputModes.rememberMode(service, service.hardwareLetterSchema.chosenFor(currentSchema), nativeLanguage)
         }
         if (fromLanguage != InputLanguage.ENGLISH && target == InputLanguage.ENGLISH) nativeBeforeEnglish = fromLanguage
+        // 从中文切到丹麦语这类字母语言：先把中文方案留在一个不打字的会话里，切回来时词库不用重开（DK 12-31：丹→中慢）。
+        // 切回中文后也一直留着，下次再切走不用重建：主机上量丹→中 12.4 → 2.4 ms、中→丹 1.4 → 0.9 ms，多占约 0.2～0.6 MB
+        // （词库是共用的）。同一个方案再留是空操作；换了中文方案再切走就换成新的。九键方案引擎那边不留；部署、关引擎时放掉。
+        if (changesSchema && target.typesLettersDirectly && !schemaLanguage.typesLettersDirectly) {
+            service.rimeEngine.holdSchema(currentSchema)
+        }
         if (changesSchema) {
             applyPageSizeSetting(targetSchema)
             if (!service.rimeEngine.switchSchema(targetSchema)) {

@@ -1556,6 +1556,17 @@ class RimeEngine {
     }
 
     /**
+     * 把 [schemaId] 留在一个不打字的会话里（null 放掉）。切到丹麦语这类字母语言前留住中文方案，切回来时
+     * 词库、用户词库不用重开（rime_jni.cc holdSchema，DK 12-31：丹→中慢）。不碰正在打字的会话；
+     * 部署、重建会话、关引擎（含 withClosedUserData）时引擎那边自己放掉。
+     */
+    internal fun holdSchema(schemaId: String?): Boolean = locked {
+        if (!isInitialized || !nativeHasSession() || nativeIsMaintaining()) return@locked false
+        nativeHoldSchema(schemaId.orEmpty())
+    }
+    private external fun nativeHoldSchema(schemaId: String): Boolean
+
+    /**
      * Re-selects the current schema so its translators re-read phrase files saved since: an open
      * session never sees a phrase added to custom_phrase.txt (host engine probe, 2026-10-23).
      * Input FIFO only; any unfinished composition is dropped, like a schema switch.
