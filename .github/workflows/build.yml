@@ -120,6 +120,14 @@ jobs:
               --tests "com.kingzcheung.xime.service.EnglishLiteralInputTest" \
               --tests "com.kingzcheung.xime.glide.GlidePairCorrectionTest" \
               --tests "com.kingzcheung.xime.ui.settings.LanguageRowsTest" \
+              --tests "com.kingzcheung.xime.settings.DanishExtraKeySymbolsTest" \
+              --tests "com.kingzcheung.xime.settings.LanguageFeatureMatrixTest" \
+              --tests "com.kingzcheung.xime.settings.InputModesTest" \
+              --tests "com.kingzcheung.xime.settings.EnglishWordMemoryTest" \
+              --tests "com.kingzcheung.xime.association.EnglishAssociationStartupTest" \
+              --tests "com.kingzcheung.xime.keyboard.LetterNeighborsTest" \
+              --tests "com.kingzcheung.xime.security.InstallIntegrityTest" \
+              --tests "com.kingzcheung.xime.ui.render.KeyRolloverTest" \
               --no-daemon
           else
             ./gradlew :app:testDebugUnitTest :plugin-core:testDebugUnitTest --no-daemon
