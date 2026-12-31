@@ -43,6 +43,12 @@ internal object SpaceLanguageFlash {
         if (previous != null && previous != name) current = Flash(name, nowMs)
     }
 
+    /**
+     * 这个名字交给 [observe] 就会开始闪（和上一次的语言名不同）。空格在名字刚换的那一帧就按写满画，
+     * 不等 observe：它在 LaunchedEffect 里，要等新键盘画完才跑，名字会晚一两帧「突然跳出来」（DK 录屏 12-31）。
+     */
+    fun startsFlash(name: String): Boolean = isLanguageName(name) && lastName != null && lastName != name
+
     /** 这块空格此刻语言名该画多实：1 全实，0 不画。 */
     fun alpha(flash: Flash?, name: String, nowMs: Long): Float {
         if (flash == null || flash.name != name) return 0f

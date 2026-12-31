@@ -74,6 +74,19 @@ class SpaceLanguageFlashTest {
     }
 
     @Test
+    fun `a new name is known to flash before observe records it`() {
+        // 空格在名字刚换的那一帧就按写满画（DK 录屏 12-31：布局名晚一两帧才跳出来）。
+        assertEquals(false, SpaceLanguageFlash.startsFlash("拼音")) // 第一次显示键盘不闪
+        SpaceLanguageFlash.observe("拼音", 0L)
+        assertEquals(true, SpaceLanguageFlash.startsFlash("英文"))
+        assertEquals(false, SpaceLanguageFlash.startsFlash("拼音"))
+        assertEquals(false, SpaceLanguageFlash.startsFlash("空格"))
+        assertEquals(false, SpaceLanguageFlash.startsFlash(""))
+        SpaceLanguageFlash.observe("英文", 10L)
+        assertEquals(false, SpaceLanguageFlash.startsFlash("英文"))
+    }
+
+    @Test
     fun `switching back flashes again`() {
         SpaceLanguageFlash.observe("拼音", 0L)
         SpaceLanguageFlash.observe("英文", 10L)

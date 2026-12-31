@@ -213,21 +213,24 @@ fun SpaceKeyButton(
     }
     // 换语言/布局后空格先写名字再淡成图标（用户 11-09，像 iOS；他 12-13 默认这样）；只在平时不写名字时出现。
     val displayName = schemaName.replace("拼音九键", "拼音")
-    LaunchedEffect(displayName) { SpaceLanguageFlash.observe(displayName, android.os.SystemClock.uptimeMillis()) }
     val languageFlash = SpaceLanguageFlash.current
-    val flashAlpha = remember { Animatable(0f) }
+    // 名字刚换的这一帧就从写满开始，和新键盘同一帧出来（见 SpaceLanguageFlash.startsFlash）。
+    val flashAlpha = remember(displayName) { Animatable(if (SpaceLanguageFlash.startsFlash(displayName)) 1f else 0f) }
     LaunchedEffect(languageFlash, displayName) {
         val now = android.os.SystemClock.uptimeMillis()
-        val start = SpaceLanguageFlash.alpha(languageFlash, displayName, now)
+        SpaceLanguageFlash.observe(displayName, now)
+        // 读刚记下的这次闪示：observe 可能刚把它换成新名字，用组合时拿到的旧值会先把名字擦掉一帧。
+        val flash = SpaceLanguageFlash.current
+        val start = SpaceLanguageFlash.alpha(flash, displayName, now)
         flashAlpha.snapTo(start)
-        if (start <= 0f || languageFlash == null) return@LaunchedEffect
-        val holdLeft = languageFlash.startMs + SpaceLanguageFlash.HOLD_MS - now
+        if (start <= 0f || flash == null) return@LaunchedEffect
+        val holdLeft = flash.startMs + SpaceLanguageFlash.HOLD_MS - now
         if (holdLeft > 0L) delay(holdLeft)
-        val fadeLeft = languageFlash.startMs + SpaceLanguageFlash.HOLD_MS + SpaceLanguageFlash.FADE_MS -
+        val fadeLeft = flash.startMs + SpaceLanguageFlash.HOLD_MS + SpaceLanguageFlash.FADE_MS -
             android.os.SystemClock.uptimeMillis()
         flashAlpha.animateTo(0f, tween(fadeLeft.coerceIn(1L, SpaceLanguageFlash.FADE_MS).toInt(), easing = LinearEasing))
     }
-    val flashVisible by remember { derivedStateOf { flashAlpha.value > 0f } }
+    val flashVisible by remember(flashAlpha) { derivedStateOf { flashAlpha.value > 0f } }
     BoxWithConstraints(
         modifier.fillMaxSize().testTag(testTagName)
             .penControlKeyTarget()
