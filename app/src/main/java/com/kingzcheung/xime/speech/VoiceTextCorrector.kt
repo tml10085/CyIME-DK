@@ -206,6 +206,7 @@ object VoiceTextCorrectionApi {
             InputLanguage.CHINESE -> "Chinese"
             InputLanguage.JAPANESE -> "Japanese"
             InputLanguage.ENGLISH -> "English"
+            InputLanguage.DANISH -> "Danish"
             InputLanguage.KOREAN -> "Korean"
             InputLanguage.SPANISH -> "Spanish"
             InputLanguage.GERMAN -> "German"

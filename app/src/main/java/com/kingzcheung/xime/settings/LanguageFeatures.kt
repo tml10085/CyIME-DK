@@ -106,6 +106,8 @@ object LanguageFeatures {
             "要改 azooKey 库（Swift），PC 和云端都没有 Swift 6.2 安卓工具链；azooKey 自带的罗马字纠错是写死的 10 组，不按键距，不用") { t -> t.route == CandidateRoute.ENGINE && t.language == InputLanguage.JAPANESE },
         LanguageException(LanguageFeature.CONTEXT_RANK, "日语", LayoutExceptionKind.NOT_YET,
             "azooKey 的上文只给 Zenzai 神经模型用，CyIME 不带 Zenzai") { t -> t.route == CandidateRoute.ENGINE && t.language == InputLanguage.JAPANESE },
+        LanguageException(LanguageFeature.CANDIDATE_EMOJI, "丹麦语", LayoutExceptionKind.NOT_YET,
+            "还没生成丹麦语的词→表情表（tools/emoji/build_emoji_candidates.py 的 LANGUAGES 没有 da；CLDR 有丹麦语读名）") { t -> t.route == CandidateRoute.DIRECT && t.language == InputLanguage.DANISH },
         LanguageException(LanguageFeature.CONTEXT_RANK, "丹麦语", LayoutExceptionKind.NOT_YET,
             "丹麦语的双词表（DK）现在只用来出下一词，补全还没按前一个词排") { t -> t.route == CandidateRoute.DIRECT && t.language == InputLanguage.DANISH },
         LanguageException(LanguageFeature.NEXT_WORD, "日语", LayoutExceptionKind.NOT_YET,
