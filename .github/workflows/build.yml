@@ -107,7 +107,17 @@ jobs:
             || curl -fsSL --retry 3 -o "$dir/char_index.json" https://github.com/Cyletix/CyIME/releases/download/models/ochwpro-v1.0-char_index.json
           echo "171cf2ac23731428ac9dd28f64be82dece5f66a0ca3d674ffb3b567b51532176  $dir/char_index.json" | sha256sum -c -
 
+      # Robolectric 测试时才去 Maven Central 拿 android-all（一个 SDK 约 150 MB）；01-01 起 GitHub 的机器连着被限流（HTTP 429），
+      # 改走 Google 的 Maven Central 镜像，拿过的存进缓存，下次不再下。
+      - name: Cache Robolectric runtime jars
+        uses: actions/cache@v6
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-android-all-4.14.1
+
       - name: Run Unit Tests
+        env:
+          JAVA_TOOL_OPTIONS: -Drobolectric.dependency.repo.url=https://maven-central.storage-download.googleapis.com/maven2/ -Drobolectric.dependency.repo.id=google-central-mirror
         run: |
           if [ "${{ inputs.side_by_side }}" = "true" ] || [ "${{ github.event_name != 'workflow_dispatch' && github.repository == 'tml10085/CyIME-DK' }}" = "true" ]; then
             ./gradlew :plugin-core:testDebugUnitTest --no-daemon
