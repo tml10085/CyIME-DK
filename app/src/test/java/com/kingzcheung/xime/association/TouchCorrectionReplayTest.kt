@@ -129,12 +129,12 @@ class TouchCorrectionReplayTest {
             fun offset(c: Char) = (offsets[c]?.takeIf { it.size >= 20 } ?: all).let { it[random.nextInt(it.size)] }
             // 一个词打出来的样子：每个字母的落点和按到的键。
             class Typed(val text: String, val points: List<Pair<Float, Float>>, val kind: String?)
-            fun type(word: String, missAt: Int?): Typed? {
+            fun type(word: String, missAt: Int?, alsoMissAt: Int? = null): Typed? {
                 val pts = ArrayList<Pair<Float, Float>>(); val sb = StringBuilder(); var kind: String? = null
                 for ((i, ch) in word.withIndex()) {
                     val (cx, cy) = layout.centre(ch) ?: return null
                     var p: Pair<Float, Float>? = null; var k: Char? = null
-                    if (i == missAt) {
+                    if (i == missAt || i == alsoMissAt) {
                         for (attempt in 0 until 30) {
                             val m = misses[random.nextInt(misses.size)]
                             val q = cx + m.dx * layout.pitch to cy + m.dy * layout.rowPitch
@@ -190,8 +190,26 @@ class TouchCorrectionReplayTest {
                     }
                 }
             }
+            // 一个词里按错两个邻键（5 个字母以上，DK 01-01 起沿词表字母树找差两处的）。
+            var twoN = 0; var two1 = 0; var two3 = 0; var nanos = 0L; var calls = 0
+            while (twoN < 1500) {
+                val word = pick()
+                if (word.length < TypoCorrection.TWO_EDIT_LENGTH) continue
+                val a = random.nextInt(word.length)
+                val b = (a + 1 + random.nextInt(word.length - 1)) % word.length
+                val wrong = type(word, a, b) ?: continue
+                if (wrong.text == word) continue
+                twoN++
+                val start = System.nanoTime()
+                val list = lexicon.completeAndCorrect(wrong.text, 6, layout.distance, touchCosts(wrong, TouchCosts.SIGMA)).map { it.lowercase() }
+                nanos += System.nanoTime() - start; calls++
+                if (list.firstOrNull() == word) two1++
+                if (word in list.take(3)) two3++
+            }
             line("")
             line("== $name ($samples words)")
+            line("two neighbour slips in one word (touch point σ0.26): top-1 %.1f%%, top-3 %.1f%% of $twoN; %.2f ms per lookup"
+                .format(100.0 * two1 / twoN, 100.0 * two3 / twoN, nanos / 1e6 / calls))
             line("%-22s %8s %8s   %-40s %s".format("model", "top-1", "top-3", "top-3 by miss type (edge / leaning / square)", "clean words with a wrong fix in top-3"))
             for ((model, s) in scores) {
                 fun pct(a: Int, b: Int) = if (b == 0) "-" else "%.1f%%".format(100.0 * a / b)

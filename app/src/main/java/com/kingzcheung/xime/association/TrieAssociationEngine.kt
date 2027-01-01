@@ -197,6 +197,24 @@ class TrieAssociationEngine {
         return node.word?.let { it to node.frequency }
     }
 
+    /** 整棵字母树（拼错纠正沿树往下搜用，[SpellSearch]）；没读好时为 null。 */
+    internal val tree: SpellSearch.Tree?
+        get() {
+            val all = nodes ?: return null
+            return SpellSearch.Tree { visit -> walk(all, 0, visit) }
+        }
+
+    private fun walk(all: Array<TrieNodeData>, index: Int, visit: SpellSearch.Visit) {
+        val node = all[index]
+        if (node.word != null) visit.word()
+        for (i in node.children.indices) {
+            if (visit.enter((node.children[i].toInt() and 0xff).toChar())) {
+                walk(all, node.childIndices[i], visit)
+                visit.leave()
+            }
+        }
+    }
+
     private fun findNode(prefix: String): Int {
         var current = 0
         for (char in prefix) {

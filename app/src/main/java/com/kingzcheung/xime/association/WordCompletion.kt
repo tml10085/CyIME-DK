@@ -69,7 +69,8 @@ internal class WordLexicon(private val words: List<String>) {
         // 键上的 å ø 比对时是 a o：打 p 本来想按 å 的，按「想按 a」取 å 那个键的代价。
         val touch = if (folded.length == typed.length) TypoCorrection.touches(touches) { fold(it.toString()) } else null
         return TypoCorrection.scored(folded, alphabet, limit = limit, splits = true, keys = distance,
-            singleLetterWords = singleLetterWords, touches = touch, rank = ::rankOf).map { (word, cost) -> cased(word, typed) to cost }
+            singleLetterWords = singleLetterWords, touches = touch, tree = tree, rank = ::rankOf)
+            .map { (word, cost) -> cased(word, typed) to cost }
     }
 
     /** 这个词本身的代价（nat，按词频排名估）；不在词表里为 null。 */
@@ -115,6 +116,9 @@ internal class WordLexicon(private val words: List<String>) {
         val index = byKey[position]
         return words[index] to index
     }
+
+    /** 去重音小写的词当字母树（拼错纠正沿树搜，[SpellSearch]）。 */
+    private val tree = SpellSearch.SortedTree(keys)
 
     /** 纠错时可以换上、插进去的字母：这种语言词表里出现的字母（去重音后）。 */
     private val alphabet: String by lazy {

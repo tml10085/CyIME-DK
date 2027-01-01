@@ -28,6 +28,9 @@ internal object TypoCorrection {
      */
     const val LIMIT = 3
 
+    /** 打的不是词、有这么多个字母以上时，也找差两处的词（DK 01-01：zentense → sentence）。再短的差两处能凑出的词太多。 */
+    const val TWO_EDIT_LENGTH = 5
+
     /** 前一个词 + 这个词的代价 -ln P(词|前词)，单位 nat；[previous] 为空时只看这个词本身。词都是小写、去撇号。 */
     fun interface Context {
         fun cost(previous: String?, word: String): Float
@@ -168,9 +171,11 @@ internal object TypoCorrection {
     fun corrections(typed: String, alphabet: String, completes: Boolean, limit: Int = LIMIT, maxRank: Int = Int.MAX_VALUE,
         previous: String? = null, context: Context? = null, splits: Boolean = false, keys: KeyDistance = QWERTY,
         singleLetterWords: Set<String> = ENGLISH_SINGLE_LETTER_WORDS, touches: Touches? = null,
+        tree: SpellSearch.Tree? = null, sounds: SpellSearch.Sounds? = null,
         rank: (String) -> Pair<String, Int>?): List<String> =
         if (completes) emptyList()
-        else scored(typed, alphabet, limit, maxRank, previous, context, splits, keys, singleLetterWords, touches, rank).map { it.first }
+        else scored(typed, alphabet, limit, maxRank, previous, context, splits, keys, singleLetterWords, touches, tree, sounds, rank)
+            .map { it.first }
 
     /**
      * 同 [corrections]，带分数（nat，小的在前），给要和补全词一起排的地方（[merge]）。
@@ -180,13 +185,19 @@ internal object TypoCorrection {
     fun scored(typed: String, alphabet: String, limit: Int = LIMIT, maxRank: Int = Int.MAX_VALUE,
         previous: String? = null, context: Context? = null, splits: Boolean = false, keys: KeyDistance = QWERTY,
         singleLetterWords: Set<String> = ENGLISH_SINGLE_LETTER_WORDS, touches: Touches? = null,
+        tree: SpellSearch.Tree? = null, sounds: SpellSearch.Sounds? = null,
         rank: (String) -> Pair<String, Int>?): List<Pair<String, Double>> {
         if (typed.length !in MIN_LENGTH..MAX_LENGTH || typed.any { !it.isLetter() } || limit <= 0) return emptyList()
         val before = contextKey(previous)
         fun wordCost(word: String, r: Int): Double = context?.cost(before, word.lowercase())?.toDouble() ?: rankCost(r)
         val own = rank(typed)?.let { (word, r) -> wordCost(word, r) }
-        val single = weightedEdits(typed, alphabet, keys, touches).mapNotNull { (variant, edit) ->
-            rank(variant)?.takeIf { it.second <= maxRank }?.let { (word, r) -> word to edit.cost + wordCost(word, r) }
+        // 有词表的字母树时沿树搜（DK 01-01，[SpellSearch]）：打的不是词、又有 [TWO_EDIT_LENGTH] 个字母以上时找差两处的，
+        // 并算上读音相近的拼法（[sounds]）；打的本身是词时和原来一样只改一处。没有树时（测试里的小词表）照旧一处一处改出来查。
+        val edited: Map<String, Double> = if (tree == null) weightedEdits(typed, alphabet, keys, touches).mapValues { it.value.cost }
+        else SpellSearch.search(typed, tree, alphabet, if (own == null && typed.length >= TWO_EDIT_LENGTH) 2 else 1, FAR_KEY,
+            { j, c -> touches?.cost(j, c) ?: slipCost(keys.distance(typed[j], c)) }, sounds?.takeIf { own == null })
+        val single = edited.mapNotNull { (variant, cost) ->
+            rank(variant)?.takeIf { it.second <= maxRank }?.let { (word, r) -> word to cost + wordCost(word, r) }
         }
         val split = if (splits) splitScores(typed, maxRank, before, context, singleLetterWords, rank) else emptyList()
         return (single + split).groupBy { it.first.lowercase() }.map { (_, same) -> same.minBy { it.second } }
