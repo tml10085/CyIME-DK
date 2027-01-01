@@ -38,6 +38,30 @@ internal object TypoCorrection {
         fun distance(a: Char, b: Char): Float?
     }
 
+    /**
+     * 正在打的词里第 [position] 个字母按下的实际落点说明的代价（DK 01-01，见 keyboard/DirectTouches.kt）：本来想按的是
+     * [intended] 要多少（nat）。这个位置没有落点时为 null，照旧按两个键的距离算（[slipCost]）。
+     */
+    fun interface Touches {
+        fun cost(position: Int, intended: Char): Double?
+    }
+
+    /**
+     * 把每个字母的落点代价（键上的字母 → nat，[com.kingzcheung.xime.keyboard.DirectTouches.forWord]）接成 [Touches]。
+     * [fold] 把键上的字母换成纠错比对用的写法（丹麦语 å → a、ø → o），想按的字母有几个键都对得上时取最便宜的；
+     * 有落点但那个键太远（代价超过上限，没记）时按 [FAR_KEY]。
+     */
+    fun touches(costs: List<Map<Char, Float>?>?, fold: (Char) -> String = { it.lowercase() }): Touches? {
+        if (costs == null || costs.all { it == null }) return null
+        return Touches { position, intended ->
+            val keys = costs.getOrNull(position) ?: return@Touches null
+            val want = intended.toString()
+            var best = FAR_KEY
+            for ((key, cost) in keys) if (cost < best && fold(key) == want) best = cost.toDouble()
+            best
+        }
+    }
+
     /** 手机 QWERTY 键位（第二排右移半键、第三排右移一键半）；还没量到真键盘时用。 */
     private val rows = listOf("qwertyuiop", "asdfghjkl", "zxcvbnm")
     private val rowOffset = floatArrayOf(0f, 0.5f, 1.5f)
@@ -87,7 +111,7 @@ internal object TypoCorrection {
         if (distance == null || distance <= 0f) FAR_KEY
         else min(FAR_KEY, SLIP_BASE + distance.toDouble() * distance / (2 * TOUCH_SIGMA * TOUCH_SIGMA))
 
-    internal fun weightedEdits(typed: String, alphabet: String, keys: KeyDistance): Map<String, Edit> {
+    internal fun weightedEdits(typed: String, alphabet: String, keys: KeyDistance, touches: Touches? = null): Map<String, Edit> {
         val out = HashMap<String, Edit>(typed.length * (alphabet.length * 2 + 2))
         fun put(variant: String, edit: Edit) {
             if (variant.isEmpty() || variant == typed) return
@@ -100,9 +124,10 @@ internal object TypoCorrection {
             if (i + 1 < typed.length && typed[i] != typed[i + 1])
                 put(typed.substring(0, i) + typed[i + 1] + typed[i] + typed.substring(i + 2), Edit(0, SWAP_OR_DOUBLE))
             for (c in alphabet) if (c != typed[i])
-                // 打的是 typed[i]，本来想按的是 c：代价看这两个键离多远。
+                // 打的是 typed[i]，本来想按的是 c：有这一下的落点时按落点算（按在两个键的缝边上几乎不要代价，按在正中要得多），
+                // 没有时看这两个键离多远。
                 put(typed.substring(0, i) + c + typed.substring(i + 1),
-                    Edit(if (near(typed[i], c)) 0 else 2, slipCost(keys.distance(typed[i], c))))
+                    Edit(if (near(typed[i], c)) 0 else 2, touches?.cost(i, c) ?: slipCost(keys.distance(typed[i], c))))
         }
         for (i in 0..typed.length) for (c in alphabet) {
             val doubling = (i > 0 && typed[i - 1] == c) || (i < typed.length && typed[i] == c)
@@ -142,9 +167,10 @@ internal object TypoCorrection {
      */
     fun corrections(typed: String, alphabet: String, completes: Boolean, limit: Int = LIMIT, maxRank: Int = Int.MAX_VALUE,
         previous: String? = null, context: Context? = null, splits: Boolean = false, keys: KeyDistance = QWERTY,
-        singleLetterWords: Set<String> = ENGLISH_SINGLE_LETTER_WORDS, rank: (String) -> Pair<String, Int>?): List<String> =
+        singleLetterWords: Set<String> = ENGLISH_SINGLE_LETTER_WORDS, touches: Touches? = null,
+        rank: (String) -> Pair<String, Int>?): List<String> =
         if (completes) emptyList()
-        else scored(typed, alphabet, limit, maxRank, previous, context, splits, keys, singleLetterWords, rank).map { it.first }
+        else scored(typed, alphabet, limit, maxRank, previous, context, splits, keys, singleLetterWords, touches, rank).map { it.first }
 
     /**
      * 同 [corrections]，带分数（nat，小的在前），给要和补全词一起排的地方（[merge]）。
@@ -153,12 +179,13 @@ internal object TypoCorrection {
      */
     fun scored(typed: String, alphabet: String, limit: Int = LIMIT, maxRank: Int = Int.MAX_VALUE,
         previous: String? = null, context: Context? = null, splits: Boolean = false, keys: KeyDistance = QWERTY,
-        singleLetterWords: Set<String> = ENGLISH_SINGLE_LETTER_WORDS, rank: (String) -> Pair<String, Int>?): List<Pair<String, Double>> {
+        singleLetterWords: Set<String> = ENGLISH_SINGLE_LETTER_WORDS, touches: Touches? = null,
+        rank: (String) -> Pair<String, Int>?): List<Pair<String, Double>> {
         if (typed.length !in MIN_LENGTH..MAX_LENGTH || typed.any { !it.isLetter() } || limit <= 0) return emptyList()
         val before = contextKey(previous)
         fun wordCost(word: String, r: Int): Double = context?.cost(before, word.lowercase())?.toDouble() ?: rankCost(r)
         val own = rank(typed)?.let { (word, r) -> wordCost(word, r) }
-        val single = weightedEdits(typed, alphabet, keys).mapNotNull { (variant, edit) ->
+        val single = weightedEdits(typed, alphabet, keys, touches).mapNotNull { (variant, edit) ->
             rank(variant)?.takeIf { it.second <= maxRank }?.let { (word, r) -> word to edit.cost + wordCost(word, r) }
         }
         val split = if (splits) splitScores(typed, maxRank, before, context, singleLetterWords, rank) else emptyList()

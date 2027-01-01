@@ -79,6 +79,10 @@ private const val LETTER_MAX_NEIGHBORS = 8
 fun encodeLetterNeighbors(keys: Map<Char, LetterKeyRect>): String =
     encodeKeyNeighbors(keys, ('a'..'z').toSet(), ";", LETTER_NEIGHBOR_REACH, LETTER_MAX_NEIGHBORS)
 
+/** 同 [encodeLetterNeighbors]，但键盘上所有单个字母的键都算（丹麦语的 æ ø å 等），给不走引擎的直接输入用。 */
+fun encodeAllLetterNeighbors(keys: Map<Char, LetterKeyRect>): String =
+    encodeKeyNeighbors(keys, keys.keys, ";", LETTER_NEIGHBOR_REACH, LETTER_MAX_NEIGHBORS)
+
 /**
  * [keys] 正好是 [expected] 这些键时，每个键按量出来的位置列出最近的几个（最多 MAX_NEIGHBORS 个），条目用 [separator] 隔开；
  * 缺键或量出怪值时给空串（引擎不纠）。键码里有 ; 的键盘（注音大千 ㄤ）用换行分隔，见 librime 的 RefreshNeighbors。

@@ -54,6 +54,25 @@ object LiveLetterKeys {
         return TouchCosts.entry(typed, x - habit.x * unit, y - habit.y * rowUnit, now.rects, unit, rowUnit, now.near[typed].orEmpty())
     }
 
+    /** 键盘上所有单个字母的键（含 æ ø å）和每个键的邻键，给直接输入的落点代价用；键盘变了以后第一次用到时才算。 */
+    private class AllLetters(val of: Map<Char, LetterKeyRect>) {
+        val near = encodeAllLetterNeighbors(of).split(';').filter { it.length > 2 }.associate { it[0] to it.substring(2) }
+    }
+    @Volatile private var allLetters: AllLetters? = null
+
+    /**
+     * 不走引擎的直接输入（英文、丹麦语等）：手指按在 ([x], [y]) 打出 [typed] 时，本来想按的是别的字母键各要多少代价（nat，
+     * [TouchCosts.costs]，和中文交给引擎的同一个模型、同一份个人落点习惯 [TouchHabit]）。键盘上所有单个字母的键都算。
+     * [use]：这一键真的打出来了，落点习惯也记进去。键盘没量到、[typed] 不在键盘上时为 null。
+     */
+    fun directTouchCosts(typed: Char, x: Float, y: Float, use: Boolean): Map<Char, Float>? {
+        val k = keys
+        if (k.size < 26 || typed !in k) return null
+        val now = allLetters?.takeIf { it.of === k } ?: AllLetters(k).also { allLetters = it }
+        val habit = TouchHabit.offset(typed, x, y, k, unit, rowUnit, use)
+        return TouchCosts.costs(typed, x - habit.x * unit, y - habit.y * rowUnit, k, unit, rowUnit, now.near[typed].orEmpty())
+    }
+
     /**
      * 距离的单位：同一排左右挨着的两个键中心相隔多远（中位数），也就是一个键连同键间空隙占的宽度。手指落在空隙里也算按到
      * 最近的键，所以按偏的远近要按这个量；以前按画出来的键宽（不含空隙）量，键间空隙大的平板上所有距离都偏大约三成，

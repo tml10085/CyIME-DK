@@ -2192,6 +2192,9 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
                         service.commitTextAndPredict(letter, isPaste = false, allowPrediction = false).accepted
                     }
                     if (next != null) {
+                        // DK 01-01：记下这个字母按下的落点，拼错纠正按落点算按偏（keyboard/DirectTouches.kt）。实体键盘、全角字母没有落点。
+                        com.kingzcheung.xime.keyboard.DirectTouches.typed(if (afterGlide) "" else current.pendingEnglishText,
+                            next.pendingEnglishText, key.lowercase().singleOrNull()?.takeIf { hardwareEvent == null && !fullWidthLetter })
                         englishCompletionSequence.incrementAndGet()
                         if (current.pendingEnglishText.isEmpty() || afterGlide) englishCompletionCache.clear()
                         englishCompletionPending = next.pendingEnglishText.takeIf { next.englishReplaceSupported && !service.isSecretEditor() }

@@ -230,8 +230,10 @@ object AssociationService {
         val hasPrefix = scored.isNotEmpty() || imported.isNotEmpty() || memory?.isEmpty == false
         val bundled = if (!spell || memory?.exact != null) scored else trieEngine?.let { engine ->
                 val typed = prefix.lowercase()
+                // DK 01-01：每个字母按下的实际落点（DirectTouches）在时按落点算按偏，没有的位置照旧按键距。
                 val fixes = TypoCorrection.scored(typed, ENGLISH_LETTERS, limit = minOf(topK, TypoCorrection.LIMIT),
-                    previous = previous, context = lm, splits = true, keys = keyDistance(), rank = engine::rankOf)
+                    previous = previous, context = lm, splits = true, keys = keyDistance(),
+                    touches = TypoCorrection.touches(com.kingzcheung.xime.keyboard.DirectTouches.forWord(prefix)), rank = engine::rankOf)
                 if (fixes.isEmpty()) return@let scored
                 val cased = fixes.map { (word, cost) -> WordLexicon.cased(word, prefix) to cost }
                 if (!completeWords) return@let cased.map { it.first }

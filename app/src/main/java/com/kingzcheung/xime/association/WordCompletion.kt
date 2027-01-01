@@ -61,10 +61,15 @@ internal class WordLexicon(private val words: List<String>) {
      * 和拆开的连写词，和英文是同一段代码，只是这里没有上文表（只按词频）。比对用去重音小写（打 cancoin 给 canción），
      * 给出的词照 [cased] 跟着打的大小写。带分数（nat，小的在前）。
      */
-    fun corrections(typed: String, limit: Int, distance: TypoCorrection.KeyDistance): List<Pair<String, Double>> {
+    fun corrections(typed: String, limit: Int, distance: TypoCorrection.KeyDistance,
+                    touches: List<Map<Char, Float>?>? = null): List<Pair<String, Double>> {
         if (typed.isEmpty() || limit <= 0 || typed.any { !it.isLetter() }) return emptyList()
-        return TypoCorrection.scored(fold(typed), alphabet, limit = limit, splits = true, keys = distance,
-            singleLetterWords = singleLetterWords, rank = ::rankOf).map { (word, cost) -> cased(word, typed) to cost }
+        val folded = fold(typed)
+        // 每个字母的落点（DK 01-01，keyboard/DirectTouches.kt）按位置对上打的字母；æ → ae 这类一个变两个的，位置错开，不用落点。
+        // 键上的 å ø 比对时是 a o：打 p 本来想按 å 的，按「想按 a」取 å 那个键的代价。
+        val touch = if (folded.length == typed.length) TypoCorrection.touches(touches) { fold(it.toString()) } else null
+        return TypoCorrection.scored(folded, alphabet, limit = limit, splits = true, keys = distance,
+            singleLetterWords = singleLetterWords, touches = touch, rank = ::rankOf).map { (word, cost) -> cased(word, typed) to cost }
     }
 
     /** 这个词本身的代价（nat，按词频排名估）；不在词表里为 null。 */
@@ -74,14 +79,15 @@ internal class WordLexicon(private val words: List<String>) {
      * 选过的词排前面（[DirectWordLearning]，同英文）：先按词频多取一些补全，连同学过的、去重音后以打的字母开头的词，
      * 按「词频代价 − 学到的加成」重排。没学过任何相关的词时同 [complete]。
      */
-    fun completeLearned(typed: String, limit: Int, learned: WordPickCounts?, correct: TypoCorrection.KeyDistance?): List<String> {
+    fun completeLearned(typed: String, limit: Int, learned: WordPickCounts?, correct: TypoCorrection.KeyDistance?,
+                        touches: List<Map<Char, Float>?>? = null): List<String> {
         val folded = fold(typed)
         val extra = learned?.let { counts ->
             if (typed.isEmpty() || counts.isEmpty()) emptyList()
             else counts.startingWith("").filter { it.length > typed.length && fold(it).startsWith(folded) }.map { cased(it, typed) }
         }.orEmpty()
         val pool = if (extra.isEmpty()) limit else maxOf(limit, LEARNED_POOL)
-        val base = if (correct != null) completeAndCorrect(typed, pool, correct) else complete(typed, pool)
+        val base = if (correct != null) completeAndCorrect(typed, pool, correct, touches) else complete(typed, pool)
         if (learned == null || (extra.isEmpty() && base.none { learned.count(it) > 0 })) return base.take(limit)
         return WordPickCounts.rerank((base + extra).distinctBy { it.lowercase() }, learned, ::wordCost).take(limit)
     }
@@ -94,10 +100,11 @@ internal class WordLexicon(private val words: List<String>) {
      * 补全词和改正词放在一起按同一个分数排（[TypoCorrection.merge]）：还能补全时也给改正（同英文 thr → the），
      * 补全词的分数是它的词频代价。最多 [limit] 个，改正词最多 [TypoCorrection.LIMIT] 个。
      */
-    fun completeAndCorrect(typed: String, limit: Int, distance: TypoCorrection.KeyDistance): List<String> {
+    fun completeAndCorrect(typed: String, limit: Int, distance: TypoCorrection.KeyDistance,
+                           touches: List<Map<Char, Float>?>? = null): List<String> {
         val completions = complete(typed, limit)
         if (typed.length < TypoCorrection.MIN_LENGTH) return completions
-        val fixes = corrections(typed, minOf(limit, TypoCorrection.LIMIT), distance)
+        val fixes = corrections(typed, minOf(limit, TypoCorrection.LIMIT), distance, touches)
         return TypoCorrection.merge(completions, fixes, limit) { word -> rankOf(fold(word))?.let { TypoCorrection.rankCost(it.second) } }
     }
 
@@ -277,7 +284,8 @@ internal object WordCompletion {
         } ?: return emptyList()
         return withContext(Dispatchers.Default) {
             loaded.completeLearned(typed, limit, DirectWordLearning.counts(context, language.language.id),
-                if (correct) AssociationService.keyDistance() else null)
+                if (correct) AssociationService.keyDistance() else null,
+                if (correct) com.kingzcheung.xime.keyboard.DirectTouches.forWord(typed) else null)
         }
     }
 }

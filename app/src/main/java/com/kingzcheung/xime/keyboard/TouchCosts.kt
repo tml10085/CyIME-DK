@@ -33,6 +33,21 @@ object TouchCosts {
      */
     fun entry(typed: Char, x: Float, y: Float, keys: Map<Char, LetterKeyRect>, pitchX: Float, pitchY: Float, near: String,
               sigma: Float = SIGMA, cap: Float = CAP, slip: Float = SLIP): String? {
+        val costs = costs(typed, x, y, keys, pitchX, pitchY, near, sigma, cap, slip) ?: return null
+        val out = StringBuilder().append(typed)
+        costs.entries.sortedWith(compareBy({ it.value }, { it.key })).forEach { (letter, cost) ->
+            if (typed.isDigit()) out.append(',')
+            out.append(letter).append(minOf(99, Math.round(cost * 10)))
+        }
+        return out.toString()
+    }
+
+    /**
+     * 同 [entry]，不编码：本来想按的是别的各个键时的代价（nat），只留小于 [cap] 的。给不走引擎的直接输入用
+     * （英文、丹麦语等，见 [DirectTouches]）。量不到时为 null。
+     */
+    fun costs(typed: Char, x: Float, y: Float, keys: Map<Char, LetterKeyRect>, pitchX: Float, pitchY: Float, near: String,
+              sigma: Float = SIGMA, cap: Float = CAP, slip: Float = SLIP): Map<Char, Float>? {
         if (!x.isFinite() || !y.isFinite() || !(pitchX > 0f) || !(pitchY > 0f) || !(sigma > 0f)) return null
         val own = keys[typed] ?: return null
         val sx = sigma * pitchX
@@ -48,16 +63,10 @@ object TouchCosts {
             val offset = energy(k) - base
             return maxOf(0f, if (letter in near) -ln(exp(-offset) + wrongKey) else offset)
         }
-        val out = StringBuilder().append(typed)
-        keys.entries.asSequence().filter { it.key != typed }
+        return keys.entries.asSequence().filter { it.key != typed }
             .map { it.key to cost(it.key, it.value) }
             .filter { it.second < cap }
-            .sortedWith(compareBy({ it.second }, { it.first }))
-            .forEach { (letter, cost) ->
-                if (typed.isDigit()) out.append(',')
-                out.append(letter).append(minOf(99, Math.round(cost * 10)))
-            }
-        return out.toString()
+            .toMap()
     }
 }
 
@@ -191,7 +200,7 @@ object LiveTouch {
     private val downs = HashMap<Char, ArrayDeque<Down>>()
 
     fun record(letter: Char, x: Float, y: Float) {
-        if ((letter in 'a'..'z' || letter in 'A'..'Z' || letter in '2'..'9') && x.isFinite() && y.isFinite()) {
+        if ((letter in 'a'..'z' || letter in 'A'..'Z' || letter in '2'..'9' || isLatinLetter(letter)) && x.isFinite() && y.isFinite()) {
             val now = SystemClock.uptimeMillis()
             synchronized(downs) {
                 val queue = downs.getOrPut(letter) { ArrayDeque(2) }
@@ -225,8 +234,23 @@ object LiveTouch {
      * 避免同键两指交接（如九键 6→3 擦边落到 6 上沿）把前指落点覆盖、导致后指失去边缘落点代价（A01）；按下时先算的那一次只看不弹出。
      */
     fun entryFor(letter: Char, use: Boolean, merged: LiveMergedKeys? = null): String? {
+        val down = take(letter, use) ?: return null
+        return if (merged != null) merged.touchEntry(letter, down.x, down.y, use)
+        else LiveLetterKeys.touchEntry(letter, down.x, down.y, use)
+    }
+
+    /**
+     * 不走引擎的直接输入（英文、丹麦语等）打出了 [letter]：弹出它的落点，给出本来想按的是别的字母键各要多少代价
+     * （[LiveLetterKeys.directTouchCosts]）。没有落点或键盘没量到时为 null。
+     */
+    fun directCostsFor(letter: Char): Map<Char, Float>? {
+        val down = take(letter, use = true) ?: return null
+        return LiveLetterKeys.directTouchCosts(letter, down.x, down.y, use = true)
+    }
+
+    private fun take(letter: Char, use: Boolean): Down? {
         val now = SystemClock.uptimeMillis()
-        val down = synchronized(downs) {
+        return synchronized(downs) {
             val queue = downs[letter] ?: return null
             while (true) {
                 val head = queue.firstOrNull() ?: break
@@ -236,8 +260,9 @@ object LiveTouch {
             val chosen = if (use) queue.removeFirstOrNull() else queue.firstOrNull()
             if (queue.isEmpty()) downs.remove(letter)
             chosen
-        } ?: return null
-        return if (merged != null) merged.touchEntry(letter, down.x, down.y, use)
-        else LiveLetterKeys.touchEntry(letter, down.x, down.y, use)
+        }
     }
+
+    /** 拉丁字母（æ ø å ä ñ é 这些也算），给直接输入记落点；假名、韩文、西里尔字母不记。 */
+    fun isLatinLetter(c: Char): Boolean = c.isLetter() && Character.UnicodeScript.of(c.code) == Character.UnicodeScript.LATIN
 }

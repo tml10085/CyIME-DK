@@ -62,9 +62,14 @@ class LetterGeometry(
         if (changed) publishNeighbors()
     }
 
-    /** 这个键按下时落点记在哪个键码下：26 键是字母本身，14 键是整组的键码；不记的给 null。 */
+    /**
+     * 这个键按下时落点记在哪个键码下：26 键是字母本身，14 键是整组的键码；不记的给 null。
+     * 丹麦语等键盘上的 æ ø å ä ñ 这些拉丁字母也记（DK 01-01：直接输入按落点纠错，见 keyboard/DirectTouches.kt）；引擎只用 a–z。
+     */
     fun touchCode(text: String, group: String?): Char? =
-        if (spelling == null) text.singleOrNull()?.lowercaseChar()?.takeIf { it in 'a'..'z' }
+        if (spelling == null) text.singleOrNull()?.lowercaseChar()?.takeIf {
+            it in 'a'..'z' || com.kingzcheung.xime.keyboard.LiveTouch.isLatinLetter(it)
+        }
         else if (spelling.touchKeys == null) null
         else group?.let { spelling.codeOfGroup?.invoke(it) } ?: spelling.code(text)
 
