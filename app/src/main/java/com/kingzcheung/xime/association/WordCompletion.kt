@@ -1,5 +1,7 @@
 package com.kingzcheung.xime.association
 
+import kotlin.math.ln
+
 import android.content.Context
 import android.util.Log
 import com.kingzcheung.xime.settings.LetterLanguage
@@ -62,15 +64,36 @@ internal class WordLexicon(private val words: List<String>) {
      * 给出的词照 [cased] 跟着打的大小写。带分数（nat，小的在前）。
      */
     fun corrections(typed: String, limit: Int, distance: TypoCorrection.KeyDistance,
-                    touches: List<Map<Char, Float>?>? = null): List<Pair<String, Double>> {
+                    touches: List<Map<Char, Float>?>? = null, before: Before? = null): List<Pair<String, Double>> {
         if (typed.isEmpty() || limit <= 0 || typed.any { !it.isLetter() }) return emptyList()
         val folded = fold(typed)
         // 每个字母的落点（DK 01-01，keyboard/DirectTouches.kt）按位置对上打的字母；æ → ae 这类一个变两个的，位置错开，不用落点。
         // 键上的 å ø 比对时是 a o：打 p 本来想按 å 的，按「想按 a」取 å 那个键的代价。
         val touch = if (folded.length == typed.length) TypoCorrection.touches(touches) { fold(it.toString()) } else null
-        return TypoCorrection.scored(folded, alphabet, limit = limit, splits = true, keys = distance,
-            singleLetterWords = singleLetterWords, touches = touch, tree = tree, rank = ::rankOf)
+        return TypoCorrection.scored(folded, alphabet, limit = limit, previous = before?.word, context = context(before),
+            splits = true, keys = distance, singleLetterWords = singleLetterWords, touches = touch, tree = tree,
+            keyOf = { it?.let(::fold) }, rank = ::rankOf)
             .map { (word, cost) -> cased(word, typed) to cost }
+    }
+
+    /** 前一个词 [word] 和它后面常跟的词 [followers]（常跟的在前，[WordBigramPredictor.danishFollowers]）。 */
+    class Before(val word: String, val followers: List<String>)
+
+    /**
+     * 有前一个词时的词价（DK 01-01，丹麦语）：前一个词后面常跟的词按它在表里的位置算（第一个 [FOLLOWER] nat，往后每个多一点），
+     * 比按词频算的便宜时用它；不在表里的照旧按词频，不另罚（内置表每个词只列了一两个常跟的，不跟的不见得少见）。
+     */
+    private fun context(before: Before?): TypoCorrection.Context? {
+        if (before == null || before.followers.isEmpty()) return null
+        val key = fold(before.word)
+        val at = HashMap<String, Int>()
+        before.followers.forEachIndexed { i, w -> at.putIfAbsent(fold(w), i) }
+        return TypoCorrection.Context { previous, word ->
+            val folded = fold(word)
+            val base = rankOf(folded)?.let { TypoCorrection.rankCost(it.second) } ?: UNKNOWN_COST
+            val position = if (previous == key) at[folded] else null
+            (if (position == null) base else minOf(base, FOLLOWER + ln(position + 1.0))).toFloat()
+        }
     }
 
     /** 这个词本身的代价（nat，按词频排名估）；不在词表里为 null。 */
@@ -81,14 +104,14 @@ internal class WordLexicon(private val words: List<String>) {
      * 按「词频代价 − 学到的加成」重排。没学过任何相关的词时同 [complete]。
      */
     fun completeLearned(typed: String, limit: Int, learned: WordPickCounts?, correct: TypoCorrection.KeyDistance?,
-                        touches: List<Map<Char, Float>?>? = null): List<String> {
+                        touches: List<Map<Char, Float>?>? = null, before: Before? = null): List<String> {
         val folded = fold(typed)
         val extra = learned?.let { counts ->
             if (typed.isEmpty() || counts.isEmpty()) emptyList()
             else counts.startingWith("").filter { it.length > typed.length && fold(it).startsWith(folded) }.map { cased(it, typed) }
         }.orEmpty()
         val pool = if (extra.isEmpty()) limit else maxOf(limit, LEARNED_POOL)
-        val base = if (correct != null) completeAndCorrect(typed, pool, correct, touches) else complete(typed, pool)
+        val base = if (correct != null) completeAndCorrect(typed, pool, correct, touches, before) else complete(typed, pool)
         if (learned == null || (extra.isEmpty() && base.none { learned.count(it) > 0 })) return base.take(limit)
         return WordPickCounts.rerank((base + extra).distinctBy { it.lowercase() }, learned, ::wordCost).take(limit)
     }
@@ -102,11 +125,17 @@ internal class WordLexicon(private val words: List<String>) {
      * 补全词的分数是它的词频代价。最多 [limit] 个，改正词最多 [TypoCorrection.LIMIT] 个。
      */
     fun completeAndCorrect(typed: String, limit: Int, distance: TypoCorrection.KeyDistance,
-                           touches: List<Map<Char, Float>?>? = null): List<String> {
+                           touches: List<Map<Char, Float>?>? = null, before: Before? = null): List<String> {
         val completions = complete(typed, limit)
         if (typed.length < TypoCorrection.MIN_LENGTH) return completions
-        val fixes = corrections(typed, minOf(limit, TypoCorrection.LIMIT), distance, touches)
-        return TypoCorrection.merge(completions, fixes, limit) { word -> rankOf(fold(word))?.let { TypoCorrection.rankCost(it.second) } }
+        val fixes = corrections(typed, minOf(limit, TypoCorrection.LIMIT), distance, touches, before)
+        // 补全词和改正词同一个分数：有前一个词时补全词也按它算（同 [corrections]）。
+        val context = context(before)
+        val key = before?.word?.let(::fold)
+        return TypoCorrection.merge(completions, fixes, limit) { word ->
+            if (context != null) context.cost(key, word.lowercase()).toDouble()
+            else rankOf(fold(word))?.let { TypoCorrection.rankCost(it.second) }
+        }
     }
 
     /** 去重音小写正好是 [key] 的词里最常用的一个和它的词频名次；没有时为 null。 */
@@ -142,6 +171,10 @@ internal class WordLexicon(private val words: List<String>) {
 
     companion object {
         private const val SINGLE_LETTER_SCAN = 1000
+        /** 前一个词后面最常跟的那个词的代价（nat，约 P = 0.14）：假设，没在真实丹麦语文本上量过（手上没有）。 */
+        internal const val FOLLOWER = 2.0
+        /** 不在词表里的词（同 EnglishBigrams 的 UNKNOWN）。 */
+        private const val UNKNOWN_COST = 25.0
         private const val LEARNED_POOL = 30
         private fun foldChar(char: Char): String = when (char) {
             'á', 'à', 'â', 'ä', 'ã', 'å' -> "a"; 'é', 'è', 'ê', 'ë' -> "e"; 'í', 'ì', 'î', 'ï' -> "i"
@@ -266,7 +299,8 @@ internal object WordCompletion {
      * [correct] 开着时（「拼错时给正确的词」），打的不是词就把改对的词和补全词一起排（[WordLexicon.completeAndCorrect]）。
      * 丹麦语等随包内置词表的语言（[LetterLanguage.bundledWordsAsset]）直接读安装包里的文件，不走商店下载。
      */
-    suspend fun complete(context: Context, language: LetterLanguage, typed: String, limit: Int, correct: Boolean = false): List<String> {
+    suspend fun complete(context: Context, language: LetterLanguage, typed: String, limit: Int, correct: Boolean = false,
+                         previousWord: (suspend () -> String?)? = null): List<String> {
         val bundled = language.bundledWordsAsset
         val source = if (bundled == null) file(context, language) ?: return emptyList() else null
         val useAsset = bundled != null || (source != null && !source.isFile && hasBundledAsset(context, source.name))
@@ -286,10 +320,17 @@ internal object WordCompletion {
                 }.onFailure { Log.e(TAG, "${language.name} word list could not load", it) }.getOrNull()
             }?.also { lexicons[language] = signature to it }
         } ?: return emptyList()
+        // DK 01-01：丹麦语纠错按前一个词排（它后面常跟的词便宜些），只在要纠错时才读光标前的词。
+        val before = if (correct && language == LetterLanguage.DANISH && previousWord != null) {
+            val word = try { previousWord() } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (e: Exception) { null }
+            word?.takeIf { it.isNotBlank() }?.let { WordLexicon.Before(it, WordBigramPredictor.danishFollowers(context, it)) }
+        } else null
         return withContext(Dispatchers.Default) {
             loaded.completeLearned(typed, limit, DirectWordLearning.counts(context, language.language.id),
                 if (correct) AssociationService.keyDistance() else null,
-                if (correct) com.kingzcheung.xime.keyboard.DirectTouches.forWord(typed) else null)
+                if (correct) com.kingzcheung.xime.keyboard.DirectTouches.forWord(typed) else null, before)
         }
     }
 }

@@ -190,6 +190,18 @@ internal object WordBigramPredictor {
     }
 
     /**
+     * 丹麦语 [previousWord] 后面常跟的词：你打过的搭配在前，再是内置双词表，不含兜底词（DK 01-01：拼错纠正按上文排）。
+     */
+    suspend fun danishFollowers(context: Context, previousWord: String): List<String> {
+        val trimmed = previousWord.trim()
+        if (trimmed.isEmpty() || !trimmed.any { it.isLetter() }) return emptyList()
+        ensureUserBigramsLoaded(context)
+        val key = normalizeDanishKey(trimmed)
+        val learned = userBigrams["da:$key"]?.let { synchronized(it) { it.toList() } }.orEmpty()
+        return (learned + ensureDanishLoaded(context)[key]?.split(' ').orEmpty()).distinctBy { it.lowercase() }
+    }
+
+    /**
      * 英文并入原版下一词（12-31）：你自己打过的搭配在前，常用口语搭配（I → am）其次，不含双词表和兜底词。
      * 双词表由原版 [com.kingzcheung.xime.service.EnglishNextWords] 给，兜底词见 [englishFallbackWords]。
      */

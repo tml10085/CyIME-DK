@@ -144,6 +144,7 @@ jobs:
               --tests "com.kingzcheung.xime.association.TypoCorrectionTest" \
               --tests "com.kingzcheung.xime.keyboard.TouchCostsTest" \
               --tests "com.kingzcheung.xime.association.SpellSearchTest" \
+              --tests "com.kingzcheung.xime.association.DanishCorrectionContextTest" \
               --tests "com.kingzcheung.xime.ui.render.SpaceNameSameFrameRenderTest" \
               --no-daemon
           else

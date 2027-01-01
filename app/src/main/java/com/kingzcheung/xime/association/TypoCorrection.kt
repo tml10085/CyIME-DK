@@ -174,8 +174,8 @@ internal object TypoCorrection {
         tree: SpellSearch.Tree? = null, sounds: SpellSearch.Sounds? = null,
         rank: (String) -> Pair<String, Int>?): List<String> =
         if (completes) emptyList()
-        else scored(typed, alphabet, limit, maxRank, previous, context, splits, keys, singleLetterWords, touches, tree, sounds, rank)
-            .map { it.first }
+        else scored(typed, alphabet, limit, maxRank, previous, context, splits, keys, singleLetterWords, touches, tree, sounds,
+            rank = rank).map { it.first }
 
     /**
      * 同 [corrections]，带分数（nat，小的在前），给要和补全词一起排的地方（[merge]）。
@@ -185,10 +185,10 @@ internal object TypoCorrection {
     fun scored(typed: String, alphabet: String, limit: Int = LIMIT, maxRank: Int = Int.MAX_VALUE,
         previous: String? = null, context: Context? = null, splits: Boolean = false, keys: KeyDistance = QWERTY,
         singleLetterWords: Set<String> = ENGLISH_SINGLE_LETTER_WORDS, touches: Touches? = null,
-        tree: SpellSearch.Tree? = null, sounds: SpellSearch.Sounds? = null,
+        tree: SpellSearch.Tree? = null, sounds: SpellSearch.Sounds? = null, keyOf: (String?) -> String? = ::contextKey,
         rank: (String) -> Pair<String, Int>?): List<Pair<String, Double>> {
         if (typed.length !in MIN_LENGTH..MAX_LENGTH || typed.any { !it.isLetter() } || limit <= 0) return emptyList()
-        val before = contextKey(previous)
+        val before = keyOf(previous)
         fun wordCost(word: String, r: Int): Double = context?.cost(before, word.lowercase())?.toDouble() ?: rankCost(r)
         val own = rank(typed)?.let { (word, r) -> wordCost(word, r) }
         // 有词表的字母树时沿树搜（DK 01-01，[SpellSearch]）：打的不是词、又有 [TWO_EDIT_LENGTH] 个字母以上时找差两处的，

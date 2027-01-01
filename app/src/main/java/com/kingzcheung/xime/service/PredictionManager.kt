@@ -295,7 +295,8 @@ class PredictionManager(
                 // 法德西意俄越等：补全不出、打的也不是词时，按同一套纠错原则给改对的词（「拼错时给正确的词」，见 TypoCorrection）。
                 else -> com.kingzcheung.xime.association.ApostropheCompletion.complete(text, letters.language) {
                     com.kingzcheung.xime.association.WordCompletion.complete(context, letters, it, limit,
-                        correct = englishOptions && com.kingzcheung.xime.association.AssociationService.typoCorrectionOn(context))
+                        correct = englishOptions && com.kingzcheung.xime.association.AssociationService.typoCorrectionOn(context),
+                        previousWord = previousWord)
                 }
             }
             // 候选栏第一个已经是打的原词（showsTypedEnglishWord），补全里同样的词不再放（12-14 平板：dog dog 🐕、ot 出两次）。
