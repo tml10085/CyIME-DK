@@ -190,6 +190,7 @@ internal val SettingsSearchIndex: List<SettingsSearchEntry> = run {
         SettingsSearchEntry("英文下一词", englishPath, english, "英文 英语 联想 下一个词 下一词 预测 联想词 next word 候选 Gboard"),
         SettingsSearchEntry("标点后自动加空格", englishPath, english, "英文 英语 空格 自动空格 自动加空格 标点 逗号 句号 问号 英文标点 标点空格 西班牙语"),
         SettingsSearchEntry("单独的 i 改成 I", englishPath, english, "英文 英语 大写 i I 小写 我 自动大写 代词"),
+        SettingsSearchEntry("该大写的词自动大写", englishPath, english, "英文 英语 丹麦语 大写 首字母大写 自动大写 专有名词 人名 地名 星期 月份 节日 Monday New Year Danmark"),
         SettingsSearchEntry("打 @ 时给邮箱后缀", englishPath, english, "邮箱 邮件 电子邮件 email 后缀 @ 艾特 qq.com 163 gmail 补全 联想 域名"),
         SettingsSearchEntry("候选里显示表情", chinesePath, chinese, "表情 emoji 联想表情 候选表情 开心 爱心 笑脸 肤色 表情太多 表情靠前"),
         SettingsSearchEntry("候选显示全部表情", chinesePath, chinese, "表情 emoji 全部表情 非常用表情 表情不全 表情联想 奶茶 悬浮 雾凇"),

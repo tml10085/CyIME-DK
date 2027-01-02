@@ -993,6 +993,38 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
             service.editorInputPolicy.field.scoped, ui.inputTarget.isInternal)
     }
 
+    /**
+     * 「该大写的词自动大写」（DK 默认开）开着时，查打的小写词该写成什么样（monday → Monday）：英文查英文大词表，
+     * 丹麦语直接上屏查丹麦语词表（还要英文词表认出混进来的英文词，没读过就在后台读一次）。别的语言、密码框、网址框为 null。
+     */
+    private fun properCaseLookup(): ((String) -> String?)? {
+        if (!SettingsPreferences.getPrefsPublic(service).getBoolean(
+                com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.ENGLISH_PROPER_CASE_KEY, false)) return null
+        if (englishOptionsAllowed()) return com.kingzcheung.xime.association.AssociationService::properEnglish
+        val ui = service.uiState.value
+        if (!LetterNextWords.danish(ui.isAsciiMode, ui.inputProfile.language) || !ui.inputProfile.typesLettersDirectly ||
+            service.isSecretEditor() || service.editorInputPolicy.field.scoped || ui.inputTarget.isInternal) return null
+        if (com.kingzcheung.xime.association.AssociationService.englishWordForm() == null) service.serviceScope.launch(Dispatchers.IO) {
+            com.kingzcheung.xime.association.AssociationService.initialize(service)
+        }
+        return com.kingzcheung.xime.association.WordCompletion::properDanish
+    }
+
+    /**
+     * 直接上屏的词后面打标点（See you on monday. / happy new year!）：和按空格一样，先把该大写的词改成大写。
+     * 只在屏幕键盘、正在打词时；打的词跟着改（Monday），后面照常上屏标点。
+     */
+    internal suspend fun capitalizeProperWordBeforePunctuation(literal: String) {
+        if (literal.length != 1 || literal[0] !in PROPER_CASE_PUNCTUATION) return
+        withEditor {
+            val pending = service.candidateState.value.pendingEnglishText
+            if (pending.isEmpty()) return@withEditor
+            val proper = properCaseLookup() ?: return@withEditor
+            val cased = service.editorConnection()?.capitalizeProperWord(pending, proper) ?: return@withEditor
+            service.candidateState.value = service.candidateState.value.copy(pendingEnglishText = cased, associationCandidates = emptyList())
+        }
+    }
+
     /** 英文（西、德、法、意…）打了一个字母或撇号后，按整个词要补全。 */
     internal fun requestEnglishCompletions(next: CandidateState) {
         val sequence = englishCompletionSequence.incrementAndGet()
@@ -1014,6 +1046,7 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
         }
         val session = service.uiState.value.inputSessionId
         englishCompletionPending = pending
+        val properLookup = if (capitalI) null else properCaseLookup()
         service.serviceScope.launch {
             val standalone = capitalI && withContext(Dispatchers.Main) {
                 englishOptionsAllowed() && service.editorConnection()?.hasStandaloneEnglishI() == true
@@ -1032,6 +1065,8 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
             }
             val words = service.predictionManager.getDirectWordSuggestions(pending, english && (!capitalI || standalone),
                 previousWord = previousWord)
+            // 「该大写的词自动大写」：monday 的 Monday、danmark 的 Danmark 排第一（词表在上面补全时已读进来）。
+            val cased = properLookup?.invoke(pending)
             withContext(Dispatchers.Main) {
                 val current = service.candidateState.value
                 if (englishCompletionSequence.get() == sequence && current.pendingEnglishText == pending && service.uiState.value.inputSessionId == session && service.uiState.value.let {
@@ -1039,7 +1074,8 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
                     if (englishCompletionPending == pending) englishCompletionPending = null
                     cachedEnglishCompletions(pending)
                     englishCompletionCache[pending] = words
-                    service.candidateState.value = current.withEnglishWords(words, standalone && englishOptionsAllowed() && service.editorConnection()?.hasStandaloneEnglishI() == true)
+                    service.candidateState.value = current.withEnglishWords(words, standalone && englishOptionsAllowed() && service.editorConnection()?.hasStandaloneEnglishI() == true,
+                        cased?.takeIf { service.editorConnection()?.hasStandaloneWord(pending) == true })
                 }
             }
         }
@@ -1231,6 +1267,9 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
             if (afterUpdate != null) afterUpdate()
         }
     }
+
+    /** 打了这些标点时先把刚打完的词改成该大写的样子（[capitalizeProperWordBeforePunctuation]）。 */
+    private val PROPER_CASE_PUNCTUATION = ".,!?;:)\"”"
 
     /** 英文选词后自动补的空格（默认关），只管紧接着的一个键，见 [EnglishAutoSpace]。 */
     internal val englishAutoSpace = EnglishAutoSpace()
@@ -2570,8 +2609,9 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
                             val capitalize = pendingEnglish == "i" && englishOptionsAllowed() &&
                                 SettingsPreferences.getPrefsPublic(service).getBoolean(
                                     com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.ENGLISH_CAPITAL_I_KEY, false)
+                            val proper = properCaseLookup()
                             val word = commitDirectEnglishSpace(pendingEnglish, capitalize,
-                                if (capitalize) service.editorConnection() else null) { service.commitText(" ") }
+                                if (capitalize || proper != null) service.editorConnection() else null, proper) { service.commitText(" ") }
                             service.candidateState.value = service.candidateState.value.copy(
                                 pendingEnglishText = "",
                                 associationCandidates = emptyList()
@@ -3399,7 +3439,7 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
             else emptyList(),
             englishReplaceSupported = supported,
             englishCompletionOff = !SettingsPreferences.isDirectWordCompletionEnabled(service),
-            englishCapitalIFirst = false, englishFirstCompletionPending = false,
+            englishCasedFirst = false, englishFirstCompletionPending = false,
             hasNextPage = false, hasPrevPage = false, isShowingRecentClipboard = false,
         )
     }

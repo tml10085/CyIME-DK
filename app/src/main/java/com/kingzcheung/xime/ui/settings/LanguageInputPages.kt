@@ -327,6 +327,10 @@ private fun EnglishInputSection() {
             "句中单独打的 i 按空格时改成 I",
             checked = input.englishCapitalI, onCheckedChange = { input.copy(englishCapitalI = it).save(context) })
         HorizontalDivider()
+        SettingsToggleItem(Icons.TwoTone.FontDownload, "该大写的词自动大写",
+            "monday → Monday、new year → New Year，丹麦语 danmark → Danmark；按空格或标点时改，候选第一个也是大写的",
+            checked = input.englishProperCase, onCheckedChange = { input.copy(englishProperCase = it).save(context) })
+        HorizontalDivider()
         SettingsToggleItem(Icons.TwoTone.AlternateEmail, "打 @ 时给邮箱后缀",
             "打 @ 后给出 gmail.com 等常用后缀",
             checked = input.emailSuffixes, onCheckedChange = { input.copy(emailSuffixes = it).save(context) })

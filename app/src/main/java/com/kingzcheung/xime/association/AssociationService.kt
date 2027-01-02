@@ -27,6 +27,12 @@ object AssociationService {
     @Volatile private var isInitialized = false
     private val initializationMutex = Mutex()
     
+    /** DK：英文里该大写的词（monday → Monday），见 [ProperCase.english]；大词表还没读进来时为 null。 */
+    fun properEnglish(lower: String): String? = bigLexicon?.let { ProperCase.english(lower, it::form) }
+
+    /** 词在英文大词表里的写法（丹麦语查「这是不是英文小写词」用）；大词表还没读进来时为 null。 */
+    fun englishWordForm(): ((String) -> String?)? = bigLexicon?.let { it::form }
+
     suspend fun initialize(context: Context): Boolean = withContext(Dispatchers.IO) {
         if (isInitialized) {
             return@withContext true
@@ -258,10 +264,14 @@ object AssociationService {
         val completed = if (table == null || !completeWords) words else EnglishContractionCompletion.apply(prefix, words, topK) { word ->
             table.display(word).takeIf { it != word } ?: table.offer(word)
         }
+        // DK「该大写的词自动大写」：补全里的 monday 给 Monday（常用词表全是小写，大词表里才有大写的写法）。
+        val cased = if (!englishOptions || !englishOption(context,
+                com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.ENGLISH_PROPER_CASE_KEY)) completed
+            else completed.map { word -> properEnglish(word) ?: word }.distinct()
         // 「单独的 i 改成 I」（默认关）：只打了一个小写 i 时 I 排第一，不再另给小写 i。
         return if (capitalI)
-            (listOf("I") + completed).distinctBy { it.lowercase() }.take(topK)
-        else completed
+            (listOf("I") + cased).distinctBy { it.lowercase() }.take(topK)
+        else cased
     }
 
     /**

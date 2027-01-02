@@ -146,6 +146,18 @@ internal class WordLexicon(private val words: List<String>) {
         return words[index] to index
     }
 
+    /** 小写正好是 [lower] 的词在词表里的写法（monday → Monday、københavn → København）；没有时为 null。 */
+    fun form(lower: String): String? {
+        val key = fold(lower)
+        var position = lowerBound(key)
+        while (position < keys.size && keys[position] == key) {
+            val word = words[byKey[position]]
+            if (word.lowercase() == lower) return word
+            position++
+        }
+        return null
+    }
+
     /** 去重音小写的词当字母树（拼错纠正沿树搜，[SpellSearch]）。 */
     private val tree = SpellSearch.SortedTree(keys)
 
@@ -286,6 +298,14 @@ internal object WordCompletion {
     fun isInstalled(context: Context, language: LetterLanguage): Boolean = when {
         language.bundledWordsAsset != null -> hasBundledAsset(context, language.bundledWordsAsset)
         else -> file(context, language)?.let { (it.isFile && it.length() > 0) || hasBundledAsset(context, it.name) } ?: true
+    }
+
+    /**
+     * 丹麦语里该大写的词（danmark → Danmark），见 [ProperCase.danish]。丹麦语词表还没读进来（还没打过丹麦语）时为 null。
+     */
+    fun properDanish(lower: String): String? {
+        val lexicon = lexicons[LetterLanguage.DANISH]?.second ?: return null
+        return ProperCase.danish(lower, lexicon::form, AssociationService.englishWordForm())
     }
 
     /** 在后台下载词表；已在下载、随包内置或已装好时什么都不做。 */

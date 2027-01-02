@@ -1870,6 +1870,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                 ENGLISH_SENTENCE_CAPS -> refreshAutoCaps(clearSuppression = true)
                 SettingsPreferences.KEY_DIRECT_COMPLETION, EnglishPhrases.PREF_KEY,
                 com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.ENGLISH_CAPITAL_I_KEY,
+                com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.ENGLISH_PROPER_CASE_KEY,
                 com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.ENGLISH_TYPO_CORRECTION_KEY -> keyRouter.refreshDirectWordCompletion()
                 SettingsPreferences.KEY_SMART_PREDICTION_ENABLED -> {
                     onPredictionSettingChanged()

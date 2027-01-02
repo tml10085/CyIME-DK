@@ -270,6 +270,8 @@ internal class ImeTextCommit(private val service: XimeInputMethodService) {
             // 马来语的连字符同样接进词里（kanak-kanak）。
             if (!hardware && !emailDomain && (literal == WORD_APOSTROPHE || literal == WORD_HYPHEN || isComposingDigit(literal)) &&
                 service.keyRouter.commitWordContinuation(literal)) return@literal
+            // DK「该大写的词自动大写」：monday. → Monday.，happy new year! → happy New Year!（标点照下面的路上屏）。
+            if (!hardware && !emailDomain) service.keyRouter.capitalizeProperWordBeforePunctuation(literal)
             // 英文标点后自动加空格（默认关）：只管屏幕键盘，成对符号不在其中。
             if (!hardware && !emailDomain && paired == literal && service.keyRouter.commitEnglishPunctuationSpace(literal)) return@literal
             val engine = service.rimeEngine

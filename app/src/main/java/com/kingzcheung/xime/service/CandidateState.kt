@@ -25,7 +25,8 @@ data class CandidateState(
     val englishReplaceSupported: Boolean = true,
     /** 英文直接输入打这个词时「智能联想」关着：不补词，原词也不单独放上候选栏，见 [showsTypedEnglishWord]。 */
     val englishCompletionOff: Boolean = false,
-    val englishCapitalIFirst: Boolean = false,
+    /** 候选第一个是打的词的大写写法（单独的 i 的 I、monday 的 Monday），打的小写原词不另放，见 withEnglishWords。 */
+    val englishCasedFirst: Boolean = false,
     /** 候选词变换映射（插件 candidate_transform 能力）：与 [candidates] 平行；
      *  空列表 = 纯引擎语义（显示 index 即引擎 index）。见 CandidateAction。 */
     val candidateActions: List<CandidateAction> = emptyList(),
@@ -82,7 +83,8 @@ data class CandidateState(
 internal val CandidateState.showsTypedEnglishWord: Boolean
     get() = pendingEnglishText.isNotEmpty() && englishReplaceSupported &&
         !(englishCompletionOff && associationCandidates.isEmpty()) &&
-        !(englishCapitalIFirst && pendingEnglishText == "i" && associationCandidates.firstOrNull() == "I")
+        !(englishCasedFirst && associationCandidates.firstOrNull()?.let {
+            it != pendingEnglishText && it.equals(pendingEnglishText, ignoreCase = true) } == true)
 
 /** 候选栏上现在是删字后放回的那一组：不挡退格、不被空格上屏、不进九键选词。 */
 internal val CandidateState.isDeletionRecovery: Boolean

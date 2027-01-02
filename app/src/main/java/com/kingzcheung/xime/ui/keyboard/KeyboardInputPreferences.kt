@@ -275,6 +275,8 @@ data class KeyboardInputPreferences(
     val englishTypoCorrection: Boolean = ENGLISH_TYPO_CORRECTION_DEFAULT,
     /** 英文直接输入单独打的 i 给 I：候选第一个是 I，按空格时改成 I，默认关。 */
     val englishCapitalI: Boolean = false,
+    /** 英文、丹麦语该大写的词（monday → Monday、new year → New Year、danmark → Danmark）：按空格、标点时改成大写，默认关（DK 默认开）；见 association/ProperCase.kt。 */
+    val englishProperCase: Boolean = false,
     /** 打 @ 时候选栏给常用邮箱后缀（qq.com、gmail.com），默认开（用户 11-03 要求）；见 service/EmailSuffixes.kt。 */
     val emailSuffixes: Boolean = true,
     /** 网址、邮箱框一进去就是英文（默认开，原有行为）；关掉后沿用当前语言，密码框照旧锁英文。见 service/EditorSessionInputPolicy.kt。 */
@@ -567,6 +569,8 @@ data class KeyboardInputPreferences(
             else ENGLISH_TYPO_CORRECTION_DEFAULT && prefs.getBoolean(com.kingzcheung.xime.settings.SettingsPreferences.KEY_SMART_PREDICTION_ENABLED, true)
         /** 英文单独的 i 改成 I；补全和按空格时读它。新键，读不到就是关。 */
         const val ENGLISH_CAPITAL_I_KEY = "english_capital_i"
+        /** 英文、丹麦语该大写的词自动大写；补全和按空格、标点时读它。新键，读不到就是关（DK 由 DkDefaults 打开）。 */
+        const val ENGLISH_PROPER_CASE_KEY = "english_proper_case"
         /**
          * 打 @ 时给邮箱后缀开关；输入法打 @ 和后面的字时读它。读不到就是开。
          * 1.15.50/51 默认关，存这一页任何开关都会把旧键 email_suffix_candidates 一起写成关；换新键，旧值不再算数。
@@ -864,6 +868,7 @@ data class KeyboardInputPreferences(
                 englishPunctuationSpace = prefs.getBoolean(ENGLISH_PUNCTUATION_SPACE_KEY, false),
                 englishTypoCorrection = englishTypoCorrectionOn(prefs),
                 englishCapitalI = prefs.getBoolean(ENGLISH_CAPITAL_I_KEY, false),
+                englishProperCase = prefs.getBoolean(ENGLISH_PROPER_CASE_KEY, false),
                 emailSuffixes = prefs.getBoolean(EMAIL_SUFFIXES_KEY, true),
                 addressFieldsEnglish = prefs.getBoolean(ADDRESS_FIELDS_ENGLISH_KEY, true),
                 candidateEmoji = prefs.getBoolean(CANDIDATE_EMOJI_KEY, true),
@@ -977,6 +982,7 @@ data class KeyboardInputPreferences(
             .putBoolean(ENGLISH_PUNCTUATION_SPACE_KEY, englishPunctuationSpace)
             .putBoolean(ENGLISH_TYPO_CORRECTION_KEY, englishTypoCorrection)
             .putBoolean(ENGLISH_CAPITAL_I_KEY, englishCapitalI)
+            .putBoolean(ENGLISH_PROPER_CASE_KEY, englishProperCase)
             .putBoolean(EMAIL_SUFFIXES_KEY, emailSuffixes)
             .putBoolean(ADDRESS_FIELDS_ENGLISH_KEY, addressFieldsEnglish)
             .putBoolean(CANDIDATE_EMOJI_KEY, candidateEmoji)

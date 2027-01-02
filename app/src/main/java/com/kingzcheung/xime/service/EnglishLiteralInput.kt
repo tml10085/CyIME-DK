@@ -67,7 +67,7 @@ internal fun commitEnglishLetter(
             state.associationCandidates.filter { it.startsWith(pending, ignoreCase = true) } else emptyList(),
         englishReplaceSupported = supportsCompletion,
         englishCompletionOff = !completionOn,
-        englishCapitalIFirst = false,
+        englishCasedFirst = false,
         hasNextPage = false, hasPrevPage = false, isShowingRecentClipboard = false,
     )
 }

@@ -25,6 +25,7 @@ class DkDefaultsTest {
         assertFalse(fade)
         assertTrue(prefs.getBoolean(EnglishNextWords.PREF_KEY, false))
         assertTrue(prefs.getBoolean(KeyboardInputPreferences.ENGLISH_CAPITAL_I_KEY, false))
+        assertTrue(prefs.getBoolean(KeyboardInputPreferences.ENGLISH_PROPER_CASE_KEY, false))
     }
 
     @Test
